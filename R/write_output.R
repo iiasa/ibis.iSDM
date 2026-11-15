@@ -484,7 +484,7 @@ methods::setMethod(
 #'
 #' @description The `write_model` function (opposed to the `write_output`) is a
 #' generic wrapper to writing a [`DistributionModel`] to disk. It is essentially
-#' a wrapper to [`saveRDS`]. Models can be loaded again via the `load_model`
+#' a wrapper to [`base::saveRDS`]. Models can be loaded again via the `load_model`
 #' function.
 #'
 #' @param mod Provided [`DistributionModel`] object.
@@ -677,7 +677,7 @@ methods::setMethod(
 #'
 #' @description The `load_model` function (opposed to the `write_model`) loads
 #' previous saved [`DistributionModel`]. It is essentially a wrapper to
-#' [`readRDS`].
+#' [`base::readRDS`].
 #'
 #' When models are loaded, they are briefly checked for their validity and
 #' presence of necessary components.

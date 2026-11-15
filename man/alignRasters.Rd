@@ -15,7 +15,7 @@ be extracted.}
 
 \item{method}{method for resampling (Options: \code{"near"} or \code{"bilinear"}).}
 
-\item{func}{function for resampling (Default: \link{mean}).}
+\item{func}{function for resampling (Default: \code{\link[base:mean]{base::mean()}}).}
 
 \item{cl}{\code{\link{logical}} value if multicore computation should be used
 (Default: \code{TRUE}).}

@@ -26,7 +26,7 @@
 #' @param ... Currrently not implemented (Non specified).
 #' @details Available options are:
 #' * \code{'none'} The original layer(s) are returned.
-#' * \code{'scale'} This run the [`scale()`] function with default settings
+#' * \code{'scale'} This run the [`base::scale()`] function with default settings
 #' (1 Standard deviation) across all predictors. A sensible default to for most model fitting.
 #' * \code{'norm'} This normalizes all predictors to a range from \code{0-1}.
 #' * \code{'windsor'} This applies a 'windsorization' to an existing raster layer
@@ -37,7 +37,7 @@
 #' * \code{'percentile'} This converts and bins all values into percentiles, e.g.
 #' the top 10% or lowest 10% of values and so on.
 #' * \code{'pca'} This option runs a principal component decomposition of all
-#' predictors (via [`prcomp()`]). It returns new predictors resembling all components
+#' predictors (via [`stats::prcomp()`]). It returns new predictors resembling all components
 #' in order of the most important ones. Can be useful to reduce collinearity, however
 #' note that this changes all predictor names to 'PCX', where X is the number of
 #' the component. The parameter \code{'pca.var'} can be modified to specify the
@@ -1680,6 +1680,154 @@ predictors_filter_abess <- function( env, observed, method, family, tune.type = 
     }
   } else {
     return(NULL)
+  }
+  if(method == "zones"){
+    if(sum(ex$tothin) > 1){
+      o <- dplyr::filter(ex, tothin == 1) |>
+        dplyr::group_by(zone) |>
+        dplyr::slice_sample(n = totake[["lower"]])
+      if(nrow(o) > 0) sel <- c(sel, o$id)
+    }
+
+    if(anyDuplicated(sel)) sel <- unique(sel)
+    suppressWarnings(try({rm(o, ex)}))
+
+  } else if(method == "environmental"){
+    # Environmental clustering
+
+    if(!terra::compareGeom(background, env, stopOnError = FALSE)){
+      env <- alignRasters(env, background, method = "near", func = terra::modal, cl = FALSE)
+    }
+
+    # If there are any factors, explode
+    if(any(is.factor(env))){
+      env <- explode_factorized_raster(env)
+    }
+
+    # pick number of clusters automatically
+    if (is.null(centers)) centers <-  max(3, terra::nlyr(env) - 1)
+
+    # Get a matrix of all environmental data, also with coordinates
+    # However first normalize all data
+    stk <- terra::as.data.frame(
+      predictor_transform(env, option = "norm"),
+      xy = TRUE, cell = TRUE)
+
+    stk <- subset(stk, stats::complete.cases(stk))
+
+    # Cluster
+    E <- stats::kmeans(x = subset(stk, select = -cell),
+                       centers = centers, iter.max = 50)
+
+    stk$cluster <- E$cluster
+
+    # Now fill an empty raster and re-xtract
+    new <- emptyraster(env)
+    new[stk$cell] <- stk$cluster
+    names(new) <- "cluster"
+
+    # extract cell id and zones
+    ex <- cbind(id = 1:nrow(coords),
+                terra::extract(new, coords, cells = TRUE))
+
+    # remove NA points
+    ex <- subset(ex, stats::complete.cases(ex))
+
+    # count points per cluster
+    points_cluster <- dplyr::group_by(ex, cluster) |>
+      dplyr::summarise(sum = dplyr::n())
+
+    # count points per cluster
+    ex <- dplyr::left_join(x = ex, y = points_cluster, by = "cluster")
+
+    # Upper bound for thinning
+    totake["upper"] <- max(min(points_cluster$sum), remainpoints)
+
+    # Points to return
+    sel <- ex$id[which(ex$sum <= totake[["lower"]])]
+
+    # Now identify those to be thinned
+    ex$tothin <- ifelse(ex$sum > totake[["upper"]], 1, 0)
+    if(sum(ex$tothin) > 1){
+      o <- dplyr::filter(ex, tothin == 1) |>
+        dplyr::group_by(cluster) |>
+        dplyr::slice_sample(n = totake[["lower"]])
+      if(nrow(o) > 0) sel <- c(sel, o$id)
+    }
+
+    if(anyDuplicated(sel)) sel <- unique(sel)
+    suppressWarnings(try({rm(o, ex, E, stk, new)}))
+
+  } else if(method == "spatial"){
+    # Spatial thinning
+    cli::cli_abort("Not yet implemented!")
+  }
+
+  # else if (method == "intensity") {
+    # check_package("spatstat.geom")
+    # check_package("spatstat.explore")
+    #
+    # # convert data to ppp object
+    # bg_owin <- spatstat.geom::as.owin(terra::as.data.frame(background, xy = TRUE)[, c(1,2)])
+    # coords_ppp <- suppressWarnings(spatstat.geom::as.ppp(X = coords, W = bg_owin))
+    #
+    # # convert to raster
+    # lambda_xy <- spatstat.explore::density.ppp(coords_ppp) |>
+    #   terra::rast()
+    #
+    # # set CRS
+    # terra::crs(lambda_xy) <- terra::crs(background)
+    # names(lambda_xy) <- "lambda"
+    #
+    # # Now extract
+    # ex <- cbind(id = 1:nrow(coords),
+    #             terra::extract(ras, coords, cells = TRUE),
+    #             terra::extract(lambda_xy, coords))
+    #
+    # # remove NA points
+    # ex <- subset(ex, stats::complete.cases(ex))
+    #
+    # # Points to return
+    # sel <- ex$id[which(ex$sum <= totake[["lower"]])]
+    #
+    # # For those where we have more than the minimum, take at random the upper
+    # # limits of observations
+    # ex$oversampled <- ifelse(ex$sum > totake[["upper"]], 1, 0)
+    # if(sum(ex$oversampled) > 1){
+    #   # If there any oversampled
+    #   # Now sample at random up to the maximum amount.
+    #   o <- dplyr::filter(ex, oversampled == 1) |>
+    #     dplyr::group_by(cell) |>
+    #     # MH: Same as bias, above doesnt make sense grouped for cell
+    #     dplyr::slice_sample(n = totake[["lower"]], weight_by = lambda)
+    #   if(nrow(o) > 0) sel <- c(sel, o$id)
+    # }
+    #
+    # if(anyDuplicated(sel)) sel <- unique(sel)
+    # suppressWarnings(try({rm(o, ex, bg_owin, lambda_xy, coords_ppp)}))
+  # }
+
+  # check if any points were selected to thin
+  if (length(sel) == 0){
+    message("No points were selected during thinning.")
+    return(data)
+  }
+
+  # Return subsampled coordinates
+  out <- data[sel,]
+
+  if(nrow(out)==0) {
+    message("Thinning failed for some reason")
+    return(data)
+  } else {
+    if(verbose){
+      message(paste0(
+        "(", method, ")", " thinning completed! \n",
+        "Original number of records: ", nrow(data), "\n",
+        "Number of retained records: ", nrow(out))
+      )
+    }
+    return(out)
   }
 }
 

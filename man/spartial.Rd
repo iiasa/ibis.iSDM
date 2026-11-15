@@ -19,7 +19,7 @@ spartial.DistributionModel(mod, ...)
 is to be calculated.}
 
 \item{constant}{A \link{numeric} constant to be inserted for all other variables.
-Default calculates the \link{mean} per variable.}
+Default calculates the \code{\link[base:mean]{base::mean()}} per variable.}
 
 \item{newdata}{A \code{\link{data.frame}} on which to calculate the spartial for. Can be
 for example created from a raster file (Default: \code{NULL}).}
@@ -38,7 +38,7 @@ However the result is a \code{\link[terra:SpatRaster]{SpatRaster}} showing the s
 partial response.
 }
 \details{
-By default the \link{mean} is calculated across all parameters that are
+By default the \code{\link[base:mean]{base::mean()}} is calculated across all parameters that are
 not \code{x.var}. Instead a \emph{constant} can be set (for instance \code{0}) to
 be applied to the output.
 }

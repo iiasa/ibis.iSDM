@@ -65,6 +65,7 @@ test_that('Train a distribution model with INLA', {
       mod <- train(x, "test", inference_only = TRUE, only_linear = TRUE, varsel = "none", verbose = FALSE)
     )
   )
+  expect_no_error(suppressMessages(check(mod)))
 
   # Expect summary
   expect_s3_class(summary(mod), "data.frame")
@@ -75,6 +76,7 @@ test_that('Train a distribution model with INLA', {
     mod <- train(x, "test", inference_only = FALSE, only_linear = TRUE, varsel = "none", verbose = FALSE)
   )
   expect_equal(length(mod$show_rasters()), 1) # Now predictions found
+  expect_no_error(suppressMessages(check(mod)))
 
   # --- #
   # Some checks

@@ -37,7 +37,7 @@ No R-output is created. A file is written to the target direction.
 \description{
 The \code{write_model} function (opposed to the \code{write_output}) is a
 generic wrapper to writing a \code{\link{DistributionModel}} to disk. It is essentially
-a wrapper to \code{\link{saveRDS}}. Models can be loaded again via the \code{load_model}
+a wrapper to \code{\link[base:saveRDS]{base::saveRDS}}. Models can be loaded again via the \code{load_model}
 function.
 }
 \note{

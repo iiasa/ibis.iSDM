@@ -174,7 +174,9 @@ import(stars)
 import(terra)
 importFrom(Rcpp,sourceCpp)
 importFrom(doFuture,"%dofuture%")
-importFrom(foreach,"%do%")
-importFrom(foreach,"%dopar%")
+importFrom(foreach,
+  "%do%",
+  "%dopar%"
+)
 importFrom(stats,effects)
 useDynLib(ibis.iSDM, .registration = TRUE)

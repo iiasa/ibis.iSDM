@@ -42,6 +42,7 @@ test_that('Add further tests for model fits', {
                                                    name = 'Virtual points',docheck = F),
                  "test", inference_only = FALSE, only_linear = TRUE,filter_predictors = "none", verbose = FALSE)
   )
+  expect_no_error(suppressMessages(check(mod)))
   expect_s4_class(mod$get_data(), "SpatRaster")
 
   # Check for latent spatial constraints

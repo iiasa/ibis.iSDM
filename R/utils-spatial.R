@@ -842,7 +842,7 @@ extent_dimensions <- function(ex, lonlat = terra::is.lonlat(ex), output_unit = '
 #' @param template [`SpatRaster-class`] or [`sf`] object from which geometry can
 #' be extracted.
 #' @param method method for resampling (Options: \code{"near"} or \code{"bilinear"}).
-#' @param func function for resampling (Default: [mean]).
+#' @param func function for resampling (Default: [`base::mean()`]).
 #' @param cl [`logical`] value if multicore computation should be used
 #' (Default: \code{TRUE}).
 #'

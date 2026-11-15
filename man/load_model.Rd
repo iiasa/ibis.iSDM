@@ -21,7 +21,7 @@ A \code{\link{DistributionModel}} object.
 \description{
 The \code{load_model} function (opposed to the \code{write_model}) loads
 previous saved \code{\link{DistributionModel}}. It is essentially a wrapper to
-\code{\link{readRDS}}.
+\code{\link[base:readRDS]{base::readRDS}}.
 
 When models are loaded, they are briefly checked for their validity and
 presence of necessary components.

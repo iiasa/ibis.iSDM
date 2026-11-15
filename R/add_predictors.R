@@ -38,7 +38,7 @@ NULL
 #'
 #' @details
 #' A transformation takes the provided rasters and for instance rescales them or
-#' transforms them through a principal component analysis ([prcomp]). In
+#' transforms them through a principal component analysis ([`stats::prcomp()`]). In
 #' contrast, derivates leave the original provided predictors alone, but instead
 #' create new ones, for instance by transforming their values through a
 #' quadratic or hinge transformation. Note that this effectively increases the
@@ -48,7 +48,7 @@ NULL
 #' * \code{'none'} - Leaves the provided predictors in the original scale.
 #' * \code{'pca'} - Converts the predictors to principal components. Note that this
 #' results in a renaming of the variables to principal component axes!
-#' * \code{'scale'} - Transforms all predictors by applying [scale] on them.
+#' * \code{'scale'} - Transforms all predictors by applying [`base::scale()`] on them.
 #' * \code{'norm'} - Normalizes all predictors by transforming them to a scale from \code{0} to \code{1}.
 #' * \code{'windsor'} - Applies a windsorization to the target predictors. By default
 #' this effectively cuts the predictors to the \code{0.05} and \code{0.95}, thus helping to

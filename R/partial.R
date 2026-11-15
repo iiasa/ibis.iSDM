@@ -82,13 +82,13 @@ partial.DistributionModel <- function(mod, ...) mod$partial(...)
 #' @param x.var A [character] indicating the variable for which a partial effect
 #' is to be calculated.
 #' @param constant A [numeric] constant to be inserted for all other variables.
-#' Default calculates the [mean] per variable.
+#' Default calculates the [`base::mean()`] per variable.
 #' @param newdata A [`data.frame`] on which to calculate the spartial for. Can be
 #' for example created from a raster file (Default: \code{NULL}).
 #' @param plot A [logical] indication of whether the result is to be plotted?
 #' @param ... Other engine specific parameters.
 #'
-#' @details By default the [mean] is calculated across all parameters that are
+#' @details By default the [`base::mean()`] is calculated across all parameters that are
 #' not \code{x.var}. Instead a *constant* can be set (for instance \code{0}) to
 #' be applied to the output.
 #'

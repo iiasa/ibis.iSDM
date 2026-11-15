@@ -10,8 +10,8 @@ check(obj, stoponwarning = FALSE)
 \S4method{check}{ANY}(obj, stoponwarning = FALSE)
 }
 \arguments{
-\item{obj}{A \code{\link{BiodiversityDistribution}}, \code{\link{DistributionModel}} or
-\code{\link{BiodiversityScenario}} object.}
+\item{obj}{A \code{\link{BiodiversityDistribution}}, \code{\link{DistributionModel}},
+\code{\link{BiodiversityScenario}} or \code{\link{Engine}} object.}
 
 \item{stoponwarning}{\code{\link{logical}} Should check return a stop if warning is raised?
 (Default: \code{FALSE}).}
@@ -33,18 +33,29 @@ Different checks are implemented depending on the supplied object
 \item \code{\link{BiodiversityDistribution}}
 }
 \itemize{
-\item Checks if there are less than 200 observations
-\item TODO: Add rm_insufficient_covs link
+\item Reports observation and predictor counts, and flags small samples or a
+predictor count that meets or exceeds the observation count
+\item Checks observation CRS and overlap with the background when spatial data
+and coordinate systems are available
 }
 \itemize{
 \item \code{\link{DistributionModel}}
 }
 \itemize{
-\item Check model convergence
+\item Reports observation and predictor counts and checks model convergence
 \item Check if model is found
-\item Check if coefficients exist
+\item Checks coefficient availability and reports coefficient uncertainty when
+the engine supplies it
 \item Check if there are unusual outliers in prediction (using 10 median absolute deviation)
 \item Check if threshold is larger than layer
+\item Skips prediction checks when no prediction output is available
+\item Report mesh geometry for INLA and INLABRU models
+}
+\itemize{
+\item \code{\link{Engine}}
+}
+\itemize{
+\item Report mesh geometry when an INLA or INLABRU mesh is available
 }
 \itemize{
 \item \code{\link{BiodiversityScenario}}

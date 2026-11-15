@@ -1,4 +1,4 @@
-﻿#' Built formula for INLA model
+#' Built formula for INLA model
 #'
 #' @description This function built a formula for a `engine_inla()` model.
 #'
@@ -1593,4 +1593,116 @@ inla.backstep <- function(master_form,
     best_found$form <- paste0(best_found$form," + ", paste0(keep,collapse = " + "))
   }
   return(best_found)
+}
+
+#' Summarise INLA mesh geometry for the `check()` report.
+#' @keywords internal, utils
+#' @noRd
+.mesh_quality <- function(mesh, background = NULL) {
+  if (!is.list(mesh) || !is.list(mesh$graph) || is.null(mesh$loc) ||
+      is.null(mesh$graph$tv)) {
+    cli::cli_abort("No two-dimensional INLA/fmesher mesh was found.")
+  }
+
+  loc <- as.matrix(mesh$loc)
+  triangles <- as.matrix(mesh$graph$tv)
+  if (!is.numeric(loc) || !is.numeric(triangles) ||
+      ncol(loc) < 2L || ncol(triangles) != 3L || nrow(triangles) == 0L ||
+      anyNA(loc[, 1:2, drop = FALSE]) || any(!is.finite(loc[, 1:2, drop = FALSE])) ||
+      anyNA(triangles) || any(!is.finite(triangles)) ||
+      any(triangles != floor(triangles)) ||
+      any(triangles < 1L | triangles > nrow(loc))) {
+    cli::cli_abort("The mesh must contain finite 2D vertices and valid triangle indices.")
+  }
+
+  triangles <- matrix(as.integer(triangles), ncol = 3L)
+  p1 <- loc[triangles[, 1L], 1:2, drop = FALSE]
+  p2 <- loc[triangles[, 2L], 1:2, drop = FALSE]
+  p3 <- loc[triangles[, 3L], 1:2, drop = FALSE]
+
+  edge12 <- sqrt(rowSums((p1 - p2)^2))
+  edge23 <- sqrt(rowSums((p2 - p3)^2))
+  edge31 <- sqrt(rowSums((p3 - p1)^2))
+  area <- abs((p2[, 1L] - p1[, 1L]) * (p3[, 2L] - p1[, 2L]) -
+                (p2[, 2L] - p1[, 2L]) * (p3[, 1L] - p1[, 1L])) / 2
+
+  angle <- function(a, b, opposite) {
+    acos(pmax(-1, pmin(1, (a^2 + b^2 - opposite^2) / (2 * a * b)))) * 180 / pi
+  }
+  angles <- cbind(
+    angle(edge12, edge31, edge23),
+    angle(edge12, edge23, edge31),
+    angle(edge23, edge31, edge12)
+  )
+  min_angle <- apply(angles, 1L, min)
+  max_angle <- apply(angles, 1L, max)
+  edge_ratio <- pmax(edge12, edge23, edge31) / pmin(edge12, edge23, edge31)
+
+  if (any(!is.finite(area)) || any(area <= 0) ||
+      any(!is.finite(angles)) || any(!is.finite(edge_ratio))) {
+    cli::cli_abort("The mesh contains degenerate triangles.")
+  }
+
+  metric_values <- list(
+    triangle_area = area,
+    edge_length = c(edge12, edge23, edge31),
+    minimum_angle = min_angle,
+    maximum_angle = max_angle,
+    edge_ratio = edge_ratio
+  )
+  units <- c("coordinate units squared", "coordinate units", "degrees", "degrees", "ratio")
+  quantiles <- lapply(metric_values, stats::quantile,
+                      probs = c(0, 0.25, 0.5, 0.75, 1), names = FALSE)
+  metrics <- tibble::tibble(
+    metric = names(metric_values),
+    minimum = vapply(quantiles, `[`, numeric(1), 1L),
+    q25 = vapply(quantiles, `[`, numeric(1), 2L),
+    median = vapply(quantiles, `[`, numeric(1), 3L),
+    q75 = vapply(quantiles, `[`, numeric(1), 4L),
+    maximum = vapply(quantiles, `[`, numeric(1), 5L),
+    units = units
+  )
+
+  mesh_crs <- tryCatch(sf::st_crs(mesh$crs), error = function(e) sf::st_crs(NA))
+  coverage <- NULL
+  if (!is.null(background)) {
+    if (!inherits(background, "sf") && !inherits(background, "sfc")) {
+      cli::cli_abort("`background` must be an `sf` object or an `sfc` geometry.")
+    }
+    if (is.na(mesh_crs)) {
+      cli::cli_abort("Mesh coverage cannot be calculated because the mesh CRS is missing.")
+    }
+
+    background_geom <- if (inherits(background, "sf")) sf::st_geometry(background) else background
+    background_crs <- sf::st_crs(background_geom)
+    if (is.na(background_crs)) {
+      cli::cli_abort("`background` must have a defined CRS to calculate mesh coverage.")
+    }
+    if (background_crs != mesh_crs) {
+      background_geom <- sf::st_transform(background_geom, mesh_crs)
+    }
+    background_geom <- sf::st_make_valid(background_geom)
+    background_union <- sf::st_union(background_geom)
+    background_area <- sum(as.numeric(sf::st_area(background_union)))
+    if (!is.finite(background_area) || background_area <= 0) {
+      cli::cli_abort("`background` must have a positive polygon area.")
+    }
+
+    triangle_polygons <- lapply(seq_len(nrow(triangles)), function(i) {
+      vertices <- loc[triangles[i, ], 1:2, drop = FALSE]
+      sf::st_polygon(list(rbind(vertices, vertices[1L, , drop = FALSE])))
+    })
+    mesh_geometry <- sf::st_union(sf::st_sfc(triangle_polygons, crs = mesh_crs))
+    covered_geometry <- sf::st_intersection(mesh_geometry, background_union)
+    covered_area <- sum(as.numeric(sf::st_area(covered_geometry)))
+    coverage <- min(1, max(0, covered_area / background_area))
+  }
+
+  list(
+    n_vertices = nrow(loc),
+    n_triangles = nrow(triangles),
+    metrics = metrics,
+    background_coverage = coverage,
+    crs = if (is.na(mesh_crs)) NA_character_ else mesh_crs$input
+  )
 }
