@@ -199,5 +199,5 @@ The objects of this class are cloneable with this method.
 ``` r
 log <- Log$new(tempfile(fileext = ".txt"), new_waiver())
 log$get_filename()
-#> [1] "file1ef23cb2ff08.txt"
+#> [1] "file240c69459226.txt"
 ```

@@ -31,7 +31,7 @@ alignRasters(data, template, method = "bilinear", func = mean, cl = TRUE)
 - func:
 
   function for resampling (Default:
-  [mean](https://rdrr.io/r/base/mean.html)).
+  [`base::mean()`](https://rdrr.io/r/base/mean.html)).
 
 - cl:
 

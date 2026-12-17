@@ -22,9 +22,10 @@ check(obj, stoponwarning = FALSE)
 
   A
   [`BiodiversityDistribution`](https://iiasa.github.io/ibis.iSDM/reference/BiodiversityDistribution-class.md),
-  [`DistributionModel`](https://iiasa.github.io/ibis.iSDM/reference/DistributionModel-class.md)
-  or
+  [`DistributionModel`](https://iiasa.github.io/ibis.iSDM/reference/DistributionModel-class.md),
   [`BiodiversityScenario`](https://iiasa.github.io/ibis.iSDM/reference/BiodiversityScenario-class.md)
+  or
+  [`Engine`](https://iiasa.github.io/ibis.iSDM/reference/Engine-class.md)
   object.
 
 - stoponwarning:
@@ -44,9 +45,11 @@ Different checks are implemented depending on the supplied object
 
 &nbsp;
 
-- Checks if there are less than 200 observations
+- Reports observation and predictor counts, and flags small samples or a
+  predictor count that meets or exceeds the observation count
 
-- TODO: Add rm_insufficient_covs link
+- Checks observation CRS and overlap with the background when spatial
+  data and coordinate systems are available
 
 &nbsp;
 
@@ -54,16 +57,29 @@ Different checks are implemented depending on the supplied object
 
 &nbsp;
 
-- Check model convergence
+- Reports observation and predictor counts and checks model convergence
 
 - Check if model is found
 
-- Check if coefficients exist
+- Checks coefficient availability and reports coefficient uncertainty
+  when the engine supplies it
 
 - Check if there are unusual outliers in prediction (using 10 median
   absolute deviation)
 
 - Check if threshold is larger than layer
+
+- Skips prediction checks when no prediction output is available
+
+- Report mesh geometry for INLA and INLABRU models
+
+&nbsp;
+
+- [`Engine`](https://iiasa.github.io/ibis.iSDM/reference/Engine-class.md)
+
+&nbsp;
+
+- Report mesh geometry when an INLA or INLABRU mesh is available
 
 &nbsp;
 

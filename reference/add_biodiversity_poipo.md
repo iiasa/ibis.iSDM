@@ -86,9 +86,8 @@ add_biodiversity_poipo(
   weights indicate higher weighting relative to any other datasets. By
   default set to `1` if only one dataset is added. A
   [`vector`](https://rdrr.io/r/base/vector.html) is also supported but
-  must be of the same length as `"poipo"`. **Note: Weights are
-  reformated to the inverse for models with area offsets (e.g. 5 is
-  converted to 1/5).**
+  must be of the same length as `"poipo"`. Weights multiply each point's
+  contribution to the likelihood.
 
 - separate_intercept:
 
@@ -164,6 +163,6 @@ package='ibis.iSDM',mustWork = TRUE),'points',quiet = TRUE)
 # Define model
 x <- distribution(background) |>
 add_biodiversity_poipo(virtual_points, field_occurrence = "Observed")
-#> [Setup] 2026-07-30 07:06:23.878381 | Creating distribution object...
-#> [Setup] 2026-07-30 07:06:23.879441 | Adding poipo dataset...
+#> [Setup] 2026-12-17 22:09:14.750618 | Creating distribution object...
+#> [Setup] 2026-12-17 22:09:14.751549 | Adding poipo dataset...
 ```

@@ -4,7 +4,7 @@ The `load_model` function (opposed to the `write_model`) loads previous
 saved
 [`DistributionModel`](https://iiasa.github.io/ibis.iSDM/reference/DistributionModel-class.md).
 It is essentially a wrapper to
-[`readRDS`](https://rspatial.github.io/terra/reference/serialize.html).
+[`base::readRDS`](https://rdrr.io/r/base/readRDS.html).
 
 When models are loaded, they are briefly checked for their validity and
 presence of necessary components.

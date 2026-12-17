@@ -9,6 +9,11 @@
 
 ##### Minor improvements and bug fixes
 
+- 🐛 Fixes to several engines with regards to PPMs (Point Process Model)
+  [\#122](https://github.com/iiasa/ibis.iSDM/issues/122)
+- 🐛 Fixes to offset calculations
+- :enhancement: Improving unit tests speed and coherence
+
 ## ibis.iSDM 0.1.8
 
 ##### New features

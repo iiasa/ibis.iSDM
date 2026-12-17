@@ -226,12 +226,12 @@ object with predictors added.
 
 A transformation takes the provided rasters and for instance rescales
 them or transforms them through a principal component analysis
-([prcomp](https://rdrr.io/r/stats/prcomp.html)). In contrast, derivates
-leave the original provided predictors alone, but instead create new
-ones, for instance by transforming their values through a quadratic or
-hinge transformation. Note that this effectively increases the number of
-predictors in the object, generally requiring stronger regularization by
-the used
+([`stats::prcomp()`](https://rdrr.io/r/stats/prcomp.html)). In contrast,
+derivates leave the original provided predictors alone, but instead
+create new ones, for instance by transforming their values through a
+quadratic or hinge transformation. Note that this effectively increases
+the number of predictors in the object, generally requiring stronger
+regularization by the used
 [`Engine`](https://iiasa.github.io/ibis.iSDM/reference/Engine-class.md).
 Both transformations and derivates can also be combined. Available
 options for transformation are:
@@ -243,7 +243,7 @@ options for transformation are:
   axes!
 
 - `'scale'` - Transforms all predictors by applying
-  [scale](https://rdrr.io/r/base/scale.html) on them.
+  [`base::scale()`](https://rdrr.io/r/base/scale.html) on them.
 
 - `'norm'` - Normalizes all predictors by transforming them to a scale
   from `0` to `1`.

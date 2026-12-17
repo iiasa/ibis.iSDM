@@ -246,7 +246,7 @@ mod_esm <- distribution(background) |>
       engine_glmnet() |> 
       train(runname = "ESM prediction", only_linear = TRUE)
 #> Training 28 ESM GLMNET-Engine models with 2 predictors each.
-#> [Setup] 2026-07-30 07:07:58.232685 | Replacing currently selected engine.
+#> [Setup] 2026-12-17 22:10:30.809923 | Replacing currently selected engine.
 #> 
 #> ! Overwriting previously defined engine.
 
@@ -329,7 +329,7 @@ p <- INLAPrior(variable = "CLC3_211_mean_50km",
 pp <- priors(p)
 # The variables and values in this object can be queried as well
 pp$varnames()
-#> eb1e55cc-8229-4eca-b2c0-59de46161b0d 
+#> d0777242-e742-4e8a-a481-08b1150b21e3 
 #>                 "CLC3_211_mean_50km"
 
 # Priors can then be added via 
@@ -583,15 +583,15 @@ summary(mod1)
 #> # A tibble: 11 × 8
 #>    variable                   mean      sd      q05     q50    q95    mode   kld
 #>    <chr>                     <dbl>   <dbl>    <dbl>   <dbl>  <dbl>   <dbl> <dbl>
-#>  1 Intercept               -0.328  25.8    -42.8    -0.328  42.1   -0.328      0
-#>  2 Intercept_c1840a08_poi… -0.328  25.8    -42.8    -0.328  42.1   -0.328      0
-#>  3 Intercept_X77a8003f_po… -0.328  25.8    -42.8    -0.328  42.1   -0.328      0
-#>  4 bio01_mean_50km         -0.109   0.134   -0.330  -0.109   0.112 -0.109      0
-#>  5 bio03_mean_50km         -0.482   0.121   -0.681  -0.482  -0.283 -0.482      0
-#>  6 bio19_mean_50km          0.472   0.0870   0.329   0.472   0.615  0.472      0
-#>  7 CLC3_112_mean_50km       0.407   0.0496   0.325   0.407   0.488  0.407      0
-#>  8 CLC3_132_mean_50km       0.0620  0.0496  -0.0197  0.0620  0.144  0.0620     0
-#>  9 CLC3_211_mean_50km       0.898   0.0787   0.768   0.898   1.03   0.898      0
-#> 10 CLC3_312_mean_50km       0.989   0.0660   0.880   0.989   1.10   0.989      0
-#> 11 elevation_mean_50km      0.0251  0.0852  -0.115   0.0251  0.165  0.0251     0
+#>  1 Intercept               -0.742  25.8    -4.32e+1 -0.742  41.7   -0.742      0
+#>  2 Intercept_X19cb50f1_po… -0.742  25.8    -4.32e+1 -0.742  41.7   -0.742      0
+#>  3 Intercept_e3342ab3_poi… -0.742  25.8    -4.32e+1 -0.742  41.7   -0.742      0
+#>  4 bio01_mean_50km         -0.0964  0.128  -3.06e-1 -0.0964  0.114 -0.0964     0
+#>  5 bio03_mean_50km         -0.442   0.115  -6.31e-1 -0.442  -0.252 -0.442      0
+#>  6 bio19_mean_50km          0.478   0.0844  3.39e-1  0.478   0.616  0.478      0
+#>  7 CLC3_112_mean_50km       0.399   0.0466  3.22e-1  0.399   0.476  0.399      0
+#>  8 CLC3_132_mean_50km       0.0655  0.0453 -9.01e-3  0.0655  0.140  0.0655     0
+#>  9 CLC3_211_mean_50km       0.918   0.0756  7.94e-1  0.918   1.04   0.918      0
+#> 10 CLC3_312_mean_50km       1.03    0.0637  9.25e-1  1.03    1.13   1.03       0
+#> 11 elevation_mean_50km      0.0162  0.0816 -1.18e-1  0.0162  0.150  0.0162     0
 ```

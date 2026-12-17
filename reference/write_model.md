@@ -4,8 +4,8 @@ The `write_model` function (opposed to the `write_output`) is a generic
 wrapper to writing a
 [`DistributionModel`](https://iiasa.github.io/ibis.iSDM/reference/DistributionModel-class.md)
 to disk. It is essentially a wrapper to
-[`saveRDS`](https://rspatial.github.io/terra/reference/serialize.html).
-Models can be loaded again via the `load_model` function.
+[`base::saveRDS`](https://rdrr.io/r/base/readRDS.html). Models can be
+loaded again via the `load_model` function.
 
 ## Usage
 

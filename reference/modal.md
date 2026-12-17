@@ -29,5 +29,5 @@ The most common (mode) estimate.
 ``` r
 # Example
 modal(trees$Girth)
-#> Error: unable to find an inherited method for function ‘modal’ for signature ‘x = "numeric"’
+#> [1] 12.9
 ```

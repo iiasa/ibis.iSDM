@@ -202,7 +202,7 @@ point2 <- thin_observations(data = virtual_species,
                   )
 #> (environmental) thinning completed! 
 #> Original number of records: 208
-#> Number of retained records: 26
+#> Number of retained records: 32
 
 plot(point2['Observed'], main = "Environmentally stratified data")
 ```

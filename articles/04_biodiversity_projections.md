@@ -110,7 +110,7 @@ x <- distribution(background) |>
   # Note that we scale the predictors here
   add_predictors(pred_current, transform = 'scale',derivates = 'none') |> 
   engine_glmnet(alpha = 0) 
-#> Loaded glmnet 5.0
+#> Loaded glmnet 5.2
 
 # Train the model
 modf <- train(x, runname = 'Simple PPM', verbose = FALSE)
@@ -125,7 +125,6 @@ sc <- scenario(modf) |>
   add_predictors(pred_future, transform = 'scale') |> 
   # Calculate thresholds at each time step. The threshold estimate is taken from the model object.
   threshold()
-#> ! State variable of transformation not found?
 
 # This creates a scenario object
 sc
@@ -135,7 +134,7 @@ sc
 #>   Predictors:     bio01, bio12, crops, ... (9 predictors)
 #>   Time period:    2016-01-01 -- 2100-01-01 (83.9 years)
 #>  --------- 
-#>   Threshold:      0.031 (percentile)
+#>   Threshold:      0.03 (percentile)
 #>  --------- 
 #>   Scenarios fitted: None
 # The object contains its own functions. See the scenarios help file for more information on 
@@ -175,7 +174,7 @@ sc.fit1
 #>   Predictors:     bio01, bio12, crops, ... (9 predictors)
 #>   Time period:    2016-01-01 -- 2100-01-01 (83.9 years)
 #>  --------- 
-#>   Threshold:      0.031 (percentile)
+#>   Threshold:      0.03 (percentile)
 #>  --------- 
 #>   Scenarios fitted: Yes
 ```
@@ -335,7 +334,7 @@ sc.fit3
 #>   Time period:    2016-01-01 -- 2100-01-01 (83.9 years)
 #>  --------- 
 #>   Constraints:    dispersal (sdd_nexpkernel), adaptability (nichelimit)
-#>   Threshold:      0.031 (percentile)
+#>   Threshold:      0.03 (percentile)
 #>  --------- 
 #>   Scenarios fitted: Yes
 
@@ -393,19 +392,19 @@ sc.fit2$summary_beforeafter()
 #> # A tibble: 13 × 5
 #>    runname    category                  period        value unit      
 #>    <chr>      <chr>                     <chr>         <dbl> <chr>     
-#>  1 Simple PPM Current range             2016-01-01  433.    ha        
-#>  2 Simple PPM Future range              2100-01-01  330.    ha        
-#>  3 Simple PPM Unsuitable                84 years    859.    ha        
-#>  4 Simple PPM Loss                      84 years    103.    ha        
-#>  5 Simple PPM Gain                      84 years      0     ha        
-#>  6 Simple PPM Stable                    84 years    330.    ha        
-#>  7 Simple PPM Percent loss              84 years     23.8   %         
-#>  8 Simple PPM Percent gain              84 years      0     %         
-#>  9 Simple PPM Range change              84 years   -103.    ha        
-#> 10 Simple PPM Percent change            84 years    -10.7   %         
-#> 11 Simple PPM Sorensen index            84 years      0.876 similarity
-#> 12 Simple PPM Centroid distance         84 years    115.    km        
-#> 13 Simple PPM Centroid change direction 84 years     32.7   deg
+#>  1 Simple PPM Current range             2016-01-01  4.34e+8 ha        
+#>  2 Simple PPM Future range              2100-01-01  3.31e+8 ha        
+#>  3 Simple PPM Unsuitable                84 years    8.58e+8 ha        
+#>  4 Simple PPM Loss                      84 years    1.03e+8 ha        
+#>  5 Simple PPM Gain                      84 years    0       ha        
+#>  6 Simple PPM Stable                    84 years    3.31e+8 ha        
+#>  7 Simple PPM Percent loss              84 years    2.37e+1 %         
+#>  8 Simple PPM Percent gain              84 years    0       %         
+#>  9 Simple PPM Range change              84 years   -1.03e+8 ha        
+#> 10 Simple PPM Percent change            84 years   -2.37e+1 %         
+#> 11 Simple PPM Sorensen index            84 years    8.77e-1 similarity
+#> 12 Simple PPM Centroid distance         84 years    1.16e+2 km        
+#> 13 Simple PPM Centroid change direction 84 years    3.22e+1 deg
 ```
 
 Another option for constraining prediction is also by imposing a zonal

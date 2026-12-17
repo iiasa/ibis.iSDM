@@ -80,7 +80,6 @@ others) to scenario objects.
 
 library(ibis.iSDM)
 library(terra)
-#> terra 1.9.34
 #> 
 #> Attaching package: 'terra'
 #> The following object is masked from 'package:ibis.iSDM':
@@ -125,7 +124,7 @@ fit <- distribution(background) |>
   train(verbose = FALSE) |> 
   # Add simple percentile thresholds
   threshold(method = 'percentile', value = .33)
-#> Loaded glmnet 5.0
+#> Loaded glmnet 5.2
 
 # Show the threshold
 fit$plot_threshold()
@@ -152,7 +151,6 @@ sc <- scenario(fit) |>
   # Calculate thresholds at each time step. The threshold estimate is taken from 
   # the fitted model object.
   threshold() 
-#> ! State variable of transformation not found?
   
 # Add KISSMig constraint
 sc1 <- sc |> 
@@ -179,7 +177,6 @@ sc2 <- sc |>
 
 # Project two scenarios with varying local extinction probability
 df1 <- project(sc1, verbose = FALSE) |> summary()
-#> Linking to GEOS 3.12.1, GDAL 3.8.4, PROJ 9.4.0; sf_use_s2() is FALSE
 df2 <- project(sc2, verbose = FALSE) |> summary()
 df <- dplyr::bind_rows(df1 |> dplyr::mutate(scenario = "low"),
                        df2 |> dplyr::mutate(scenario = "high") )

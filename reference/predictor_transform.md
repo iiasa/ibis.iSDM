@@ -82,9 +82,9 @@ Available options are:
 - `'none'` The original layer(s) are returned.
 
 - `'scale'` This run the
-  [`scale()`](https://rspatial.github.io/terra/reference/scale.html)
-  function with default settings (1 Standard deviation) across all
-  predictors. A sensible default to for most model fitting.
+  [`base::scale()`](https://rdrr.io/r/base/scale.html) function with
+  default settings (1 Standard deviation) across all predictors. A
+  sensible default to for most model fitting.
 
 - `'norm'` This normalizes all predictors to a range from `0-1`.
 
@@ -102,12 +102,12 @@ Available options are:
 
 - `'pca'` This option runs a principal component decomposition of all
   predictors (via
-  [`prcomp()`](https://rspatial.github.io/terra/reference/prcomp.html)).
-  It returns new predictors resembling all components in order of the
-  most important ones. Can be useful to reduce collinearity, however
-  note that this changes all predictor names to 'PCX', where X is the
-  number of the component. The parameter `'pca.var'` can be modified to
-  specify the minimum variance to be covered by the axes.
+  [`stats::prcomp()`](https://rdrr.io/r/stats/prcomp.html)). It returns
+  new predictors resembling all components in order of the most
+  important ones. Can be useful to reduce collinearity, however note
+  that this changes all predictor names to 'PCX', where X is the number
+  of the component. The parameter `'pca.var'` can be modified to specify
+  the minimum variance to be covered by the axes.
 
 - `'revjack'` Removes outliers from the supplied stack via a reverse
   jackknife procedure. Identified outliers are by default set to `NA`.

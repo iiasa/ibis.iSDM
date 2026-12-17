@@ -29,11 +29,11 @@ i <- new_id()
 
 # print id
 print(i)
-#> id: d73c2f5c-1858-4f31-a890-4ea78ed3fb1a
+#> id: 30c32215-5ecc-4373-9540-8efbb365d124
 
 # convert to character
 as.character(i)
-#> [1] "d73c2f5c-1858-4f31-a890-4ea78ed3fb1a"
+#> [1] "30c32215-5ecc-4373-9540-8efbb365d124"
 
 # check if it is an Id object
 is.Id(i)

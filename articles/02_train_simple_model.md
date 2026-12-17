@@ -274,15 +274,15 @@ summary(fit)
 #> # A tibble: 9 × 8
 #>   variable               mean     sd     q05     q50    q95    mode   kld
 #>   <chr>                 <dbl>  <dbl>   <dbl>   <dbl>  <dbl>   <dbl> <dbl>
-#> 1 Intercept           -2.45   0.127  -2.66   -2.45   -2.24  -2.45       0
-#> 2 bio01_mean_50km     -0.0390 0.178  -0.331  -0.0390  0.253 -0.0390     0
-#> 3 bio03_mean_50km     -0.478  0.162  -0.745  -0.478  -0.212 -0.478      0
-#> 4 bio19_mean_50km      0.483  0.114   0.295   0.483   0.671  0.483      0
-#> 5 CLC3_112_mean_50km   0.441  0.0667  0.331   0.441   0.550  0.441      0
-#> 6 CLC3_132_mean_50km   0.0829 0.0651 -0.0242  0.0829  0.190  0.0829     0
-#> 7 CLC3_211_mean_50km   0.920  0.105   0.748   0.920   1.09   0.920      0
-#> 8 CLC3_312_mean_50km   1.07   0.0890  0.926   1.07    1.22   1.07       0
-#> 9 elevation_mean_50km  0.0459 0.114  -0.142   0.0459  0.234  0.0459     0
+#> 1 Intercept           -3.86   0.127  -4.07   -3.86   -3.65  -3.86       0
+#> 2 bio01_mean_50km     -0.0345 0.178  -0.328  -0.0345  0.259 -0.0345     0
+#> 3 bio03_mean_50km     -0.486  0.162  -0.753  -0.486  -0.219 -0.486      0
+#> 4 bio19_mean_50km      0.487  0.114   0.299   0.487   0.675  0.487      0
+#> 5 CLC3_112_mean_50km   0.442  0.0667  0.333   0.442   0.552  0.442      0
+#> 6 CLC3_132_mean_50km   0.0866 0.0649 -0.0201  0.0866  0.193  0.0866     0
+#> 7 CLC3_211_mean_50km   0.921  0.105   0.748   0.921   1.09   0.921      0
+#> 8 CLC3_312_mean_50km   1.08   0.0890  0.930   1.08    1.22   1.08       0
+#> 9 elevation_mean_50km  0.0417 0.115  -0.147   0.0417  0.231  0.0417     0
 
 # Show the default effect plot from inlabru
 effects(fit)
@@ -378,21 +378,21 @@ gathered data.
 fit$rm_threshold()
 validate(fit, method = "cont")
 #>                                modelid                 name     method
-#> 1 039df4e8-4b01-4c0e-b517-97275c6a8272 Virtual test species continuous
-#> 2 039df4e8-4b01-4c0e-b517-97275c6a8272 Virtual test species continuous
-#> 3 039df4e8-4b01-4c0e-b517-97275c6a8272 Virtual test species continuous
-#> 4 039df4e8-4b01-4c0e-b517-97275c6a8272 Virtual test species continuous
-#> 5 039df4e8-4b01-4c0e-b517-97275c6a8272 Virtual test species continuous
-#> 6 039df4e8-4b01-4c0e-b517-97275c6a8272 Virtual test species continuous
-#> 7 039df4e8-4b01-4c0e-b517-97275c6a8272 Virtual test species continuous
-#> 8 039df4e8-4b01-4c0e-b517-97275c6a8272 Virtual test species continuous
+#> 1 953a17f3-801e-45ef-9738-474019e3184e Virtual test species continuous
+#> 2 953a17f3-801e-45ef-9738-474019e3184e Virtual test species continuous
+#> 3 953a17f3-801e-45ef-9738-474019e3184e Virtual test species continuous
+#> 4 953a17f3-801e-45ef-9738-474019e3184e Virtual test species continuous
+#> 5 953a17f3-801e-45ef-9738-474019e3184e Virtual test species continuous
+#> 6 953a17f3-801e-45ef-9738-474019e3184e Virtual test species continuous
+#> 7 953a17f3-801e-45ef-9738-474019e3184e Virtual test species continuous
+#> 8 953a17f3-801e-45ef-9738-474019e3184e Virtual test species continuous
 #>       metric       value
 #> 1          n 208.0000000
 #> 2         r2        -Inf
-#> 3       rmse   0.6083433
-#> 4        mae   0.5297065
-#> 5       mape   0.5297065
-#> 6    logloss   1.4525722
+#> 3       rmse   0.8632373
+#> 4        mae   0.8560893
+#> 5       mape   0.8560893
+#> 6    logloss   2.4156042
 #> 7   normgini         NaN
 #> 8 cont.boyce          NA
 
@@ -400,33 +400,33 @@ validate(fit, method = "cont")
 fit <- threshold(fit, method = "percentile", value = 0.5, format = "binary")
 validate(fit, method = "disc")
 #>                                 modelid                 name   method
-#> 1  039df4e8-4b01-4c0e-b517-97275c6a8272 Virtual test species discrete
-#> 2  039df4e8-4b01-4c0e-b517-97275c6a8272 Virtual test species discrete
-#> 3  039df4e8-4b01-4c0e-b517-97275c6a8272 Virtual test species discrete
-#> 4  039df4e8-4b01-4c0e-b517-97275c6a8272 Virtual test species discrete
-#> 5  039df4e8-4b01-4c0e-b517-97275c6a8272 Virtual test species discrete
-#> 6  039df4e8-4b01-4c0e-b517-97275c6a8272 Virtual test species discrete
-#> 7  039df4e8-4b01-4c0e-b517-97275c6a8272 Virtual test species discrete
-#> 8  039df4e8-4b01-4c0e-b517-97275c6a8272 Virtual test species discrete
-#> 9  039df4e8-4b01-4c0e-b517-97275c6a8272 Virtual test species discrete
-#> 10 039df4e8-4b01-4c0e-b517-97275c6a8272 Virtual test species discrete
-#> 11 039df4e8-4b01-4c0e-b517-97275c6a8272 Virtual test species discrete
-#> 12 039df4e8-4b01-4c0e-b517-97275c6a8272 Virtual test species discrete
-#> 13 039df4e8-4b01-4c0e-b517-97275c6a8272 Virtual test species discrete
+#> 1  953a17f3-801e-45ef-9738-474019e3184e Virtual test species discrete
+#> 2  953a17f3-801e-45ef-9738-474019e3184e Virtual test species discrete
+#> 3  953a17f3-801e-45ef-9738-474019e3184e Virtual test species discrete
+#> 4  953a17f3-801e-45ef-9738-474019e3184e Virtual test species discrete
+#> 5  953a17f3-801e-45ef-9738-474019e3184e Virtual test species discrete
+#> 6  953a17f3-801e-45ef-9738-474019e3184e Virtual test species discrete
+#> 7  953a17f3-801e-45ef-9738-474019e3184e Virtual test species discrete
+#> 8  953a17f3-801e-45ef-9738-474019e3184e Virtual test species discrete
+#> 9  953a17f3-801e-45ef-9738-474019e3184e Virtual test species discrete
+#> 10 953a17f3-801e-45ef-9738-474019e3184e Virtual test species discrete
+#> 11 953a17f3-801e-45ef-9738-474019e3184e Virtual test species discrete
+#> 12 953a17f3-801e-45ef-9738-474019e3184e Virtual test species discrete
+#> 13 953a17f3-801e-45ef-9738-474019e3184e Virtual test species discrete
 #>                 metric       value
-#> 1                    n 602.0000000
-#> 2                  auc   0.6941624
-#> 3     overall.accuracy   0.7541528
-#> 4  true.presence.ratio   0.4126984
-#> 5            precision   0.7027027
+#> 1                    n 603.0000000
+#> 2                  auc   0.6930380
+#> 3     overall.accuracy   0.7529022
+#> 4  true.presence.ratio   0.4110672
+#> 5            precision   0.6979866
 #> 6          sensitivity   0.5000000
-#> 7          specificity   0.8883249
-#> 8                  tss   0.3883249
-#> 9                   f1   0.5842697
-#> 10             logloss   6.2126790
-#> 11   expected.accuracy   0.5785256
-#> 12               kappa   0.4166972
-#> 13         brier.score   0.2458472
+#> 7          specificity   0.8860759
+#> 8                  tss   0.3860759
+#> 9                   f1   0.5826331
+#> 10             logloss   6.2040344
+#> 11   expected.accuracy   0.5784290
+#> 12               kappa   0.4138642
+#> 13         brier.score   0.2470978
 ```
 
 Validating integrated SDMs, particular those fitted with multiple

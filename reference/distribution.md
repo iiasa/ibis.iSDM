@@ -205,7 +205,7 @@ and other classes.
 background <- terra::rast(system.file("extdata/europegrid_50km.tif",package = "ibis.iSDM"))
 # Define model
 x <- distribution(background)
-#> [Setup] 2026-07-30 07:06:29.541202 | Creating distribution object...
+#> [Setup] 2026-12-17 22:09:19.596798 | Creating distribution object...
 x
 #> <Biodiversity distribution model>
 #> Background extent: 

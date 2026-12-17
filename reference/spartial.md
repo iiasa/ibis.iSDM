@@ -37,8 +37,7 @@ spartial.DistributionModel(mod, ...)
 
   A [numeric](https://rdrr.io/r/base/numeric.html) constant to be
   inserted for all other variables. Default calculates the
-  [mean](https://rspatial.github.io/terra/reference/summarize-generics.html)
-  per variable.
+  [`base::mean()`](https://rdrr.io/r/base/mean.html) per variable.
 
 - newdata:
 
@@ -63,9 +62,8 @@ containing the mapped partial response of the variable.
 
 ## Details
 
-By default the
-[mean](https://rspatial.github.io/terra/reference/summarize-generics.html)
-is calculated across all parameters that are not `x.var`. Instead a
+By default the [`base::mean()`](https://rdrr.io/r/base/mean.html) is
+calculated across all parameters that are not `x.var`. Instead a
 *constant* can be set (for instance `0`) to be applied to the output.
 
 ## See also
