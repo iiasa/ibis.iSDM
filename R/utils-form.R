@@ -153,6 +153,37 @@ ilink <- function(x, link = "log"){
   )
 }
 
+#' Add a model prediction as offset to the model object
+#'
+#' @description Used by [train()] with \code{method_integration = "offset"}.
+#' The \code{"mean"} prediction (response scale) is transformed to the linear
+#' predictor scale and added to any existing offset.
+#'
+#' @param model A [`list`] with the model object as created in [train()].
+#' @param prediction A [`SpatRaster`] with a \code{"mean"} layer.
+#' @param family A [`character`] with the family of the model that made the prediction.
+#'
+#' @return The model [`list`] with updated \code{"offset"} and \code{"offset_object"}.
+#'
+#' @noRd
+#'
+#' @keywords internal
+add_prediction_offset <- function(model, prediction, family){
+  new <- prediction[["mean"]]
+  # Clamp so that predictions of 0 or 1 do not become infinite offsets
+  new <- switch(family,
+                "binomial" = logit(terra::clamp(new, 1e-6, 1 - 1e-6)),
+                "poisson" = log(terra::clamp(new, lower = 1e-6)),
+                new)
+  if(!is.Waiver(model$offset)){
+    new <- terra::mask(sum(model$offset_object, new, na.rm = TRUE), model$background)
+  }
+  names(new) <- "spatial_offset"
+  model$offset_object <- new
+  model$offset <- terra::as.data.frame(new, xy = TRUE, na.rm = FALSE)
+  model
+}
+
 #' Combine or concatenate multiple formula objects
 #'
 #' @description

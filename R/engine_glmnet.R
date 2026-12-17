@@ -122,7 +122,7 @@ engine_glmnet <- function(x,
   if(!is.Waiver(x$engine)) myLog('[Setup]','yellow','Replacing currently selected engine.')
 
   # Define new engine object of class
-  eg <- Engine
+  eg <- R6::R6Class(inherit = Engine, parent_env = Engine$parent_env, lock_objects = FALSE) # Subclass so methods set below do not leak into other engines
 
   # Dummy function for spatial latent effects
   eg$set("public", "calc_latent_spatial", function(type = NULL, priors = NULL){
@@ -252,24 +252,9 @@ engine_glmnet <- function(x,
       assertthat::assert_that(length(w) == nrow(df))
 
       model$biodiversity[[1]]$predictors <- df
-      model$biodiversity[[1]]$expect <- w * (1/model$biodiversity[[1]]$expect) # Multiply with prior weight
-
-      # Rasterize observed presences
-      pres <- terra::rasterize( guess_sf(model$biodiversity[[1]]$observations[,c("x","y")]),
-                                bg, fun = 'count', background = 0)
-
-      # Unless set to inference only, also use full weights
-      if(!settings$get("inference_only")){
-        # Get for the full dataset
-        w_full <- ppm_weights(df = model$predictors,
-                              pa = pres[],
-                              bg = bg,
-                              weight = 1 # Set those to 1 so that absences become ratio of pres/abs
-        )
-
-        # Add exposure to full model predictor
-        model$exposure <- w_full * (1/unique(model$biodiversity[[1]]$expect)[1]) # Multiply with prior weight (first value)
-      }
+      # DWPR: response observed/w with case weights w; user point weights scale each likelihood term
+      model$biodiversity[[1]]$ppm_weight <- w
+      model$biodiversity[[1]]$expect <- w * model$biodiversity[[1]]$expect
 
     } else if(fam == "binomial"){
       # Check that observations are all <=1
@@ -335,10 +320,11 @@ engine_glmnet <- function(x,
                 data.frame(observed = model$biodiversity[[1]]$observations[,'observed', drop = TRUE])
     )
     df <- subset(df, select = c(model$biodiversity[[1]]$predictors_names, "observed"))
-    w <- df$w <- model$biodiversity[[1]]$expect # The expected exposure
+    w <- model$biodiversity[[1]]$expect # Case weights
+    df$w <- if(is.null(model$biodiversity[[1]]$ppm_weight)) w else model$biodiversity[[1]]$ppm_weight # DWPR weight in observed/w
+    df$case_weight <- w # A data column, since weights are evaluated within data first (where w is the DWPR weight)
     # Get full prediction container
     full <- model$predictors
-    w_full <- model$exposure
 
     # Subset the predictor types to only those present
     te <- formula_terms(form)
@@ -447,7 +433,7 @@ engine_glmnet <- function(x,
                                 data = df,
                                 alpha = seq(0,1,.1), # Elastic net parameters to test
                                 lambda = params$lambda, # Overwrite lambda
-                                weights = w, # Case weights
+                                weights = case_weight, # Case weights
                                 offset = ofs,
                                 family = fam,
                                 penalty.factor = p.fac,
@@ -466,7 +452,7 @@ engine_glmnet <- function(x,
                                data = df,
                                alpha = params$alpha, # Elastic net mixing parameter
                                lambda = params$lambda, # Overwrite lambda
-                               weights = w, # Case weights
+                               weights = case_weight, # Case weights
                                offset = ofs,
                                family = fam,
                                penalty.factor = p.fac,
@@ -500,8 +486,6 @@ engine_glmnet <- function(x,
       # Make a subset of non-na values
       full$rowid <- 1:nrow(full)
       full_sub <- subset(full, stats::complete.cases(full))
-      w_full_sub <- w_full[full_sub$rowid]
-      assertthat::assert_that((nrow(full_sub) == length(w_full_sub)) || is.null(w_full_sub) )
 
       if(getOption("ibis.runparallel",default = FALSE)){
         ensure_doFuture()
@@ -521,7 +505,6 @@ engine_glmnet <- function(x,
           if(inherits(cv_gn, "cv.glmnet")){
             out <- predict(object = cv_gn,
                            newdata = full_sub[s,],
-                           weights = w_full_sub[s],
                            newoffset = ofs_pred[full_sub$rowid[s]],
                            s = lambda, # Determine the best lambda value
                            type = params$type
@@ -531,15 +514,11 @@ engine_glmnet <- function(x,
             out <- predict(
               object = cv_gn,
               newdata = full_sub[s,],
-              alpha = cv_gn$alpha,
-              weights = w_full_sub[s],
+              which = best_alpha_index(cv_gn),
               newoffset = ofs_pred[full_sub$rowid[s]],
               s = lambda, # Determine the best lambda value
               type = params$type
             )
-            # Determine best model based on cross-validated loss
-            # ind <- which.min( sapply(cv_gn$modlist, function(z) min(z$cvup)) )
-            # cv_gn <- cv_gn$modlist[[ind]]
           }
           return(out)
         }
@@ -548,7 +527,6 @@ engine_glmnet <- function(x,
         if(inherits(cv_gn, "cv.glmnet")){
           out <- predict(object = cv_gn,
                          newdata = full_sub,
-                         weights = w_full_sub,
                          newoffset = ofs_pred[full_sub$rowid],
                          s = determine_lambda(cv_gn), # Determine the best lambda value
                          type = params$type
@@ -558,15 +536,11 @@ engine_glmnet <- function(x,
           out <- predict(
             object = cv_gn,
             newdata = full_sub,
-            alpha = cv_gn$alpha,
-            weights = w_full_sub,
+            which = best_alpha_index(cv_gn),
             newoffset = ofs_pred[full_sub$rowid],
             s = determine_lambda(cv_gn), # Determine the best lambda value
             type = params$type
           )
-          # Determine best model based on cross-validated loss
-          # ind <- which.min( sapply(cv_gn$modlist, function(z) min(z$cvup)) )
-          # cv_gn <- cv_gn$modlist[[ind]]
         }
       }
 
@@ -583,7 +557,7 @@ engine_glmnet <- function(x,
     settings$set('end.time', Sys.time())
 
     # Definition of GLMNET Model object ----
-    obj <- DistributionModel # Make a copy to set new functions
+    obj <- R6::R6Class(inherit = DistributionModel, parent_env = DistributionModel$parent_env, lock_objects = FALSE) # Subclass so methods set below do not leak into other models
 
     # Partial effects
     obj$set("public", "partial", function(x.var = NULL, constant = NULL, variable_length = 100,
@@ -646,10 +620,8 @@ engine_glmnet <- function(x,
         assertthat::assert_that(nrow(df2)>1, ncol(df2)>1)
       }
 
-      # Get offset if set
-      if(!is.Waiver(model$offset)){
-        of <- model$offset$spatial_offset
-      } else of <- new_waiver()
+      # Offsets of the training rows, as glmnet needs newoffset whenever it was fit with one
+      of <- if(!is.Waiver(model$offset)) model$biodiversity[[length(model$biodiversity)]]$offset[["spatial_offset"]] else NULL
 
       # Determine the best lambda value
       best_lambda <- determine_lambda(mod)
@@ -661,8 +633,13 @@ engine_glmnet <- function(x,
 
       # Prediction function for glmnet (link scale)
       glmnet_predict_fun <- function(object, newdata) {
-        as.numeric(predict(object, newdata = newdata,
-                           s = best_lambda, type = "link"))
+        if(inherits(object, "cva.glmnet")){
+          as.numeric(predict(object, newdata = newdata, which = best_alpha_index(object),
+                             newoffset = of, s = best_lambda, type = "link"))
+        } else {
+          as.numeric(predict(object, newdata = newdata, newoffset = of,
+                             s = best_lambda, type = "link"))
+        }
       }
 
       pp <- data.frame()
@@ -671,8 +648,7 @@ engine_glmnet <- function(x,
         p1 <- compute_partial_dependence(
           object = mod, pred.var = v, pred.grid = df2, train = df,
           predict_fun = glmnet_predict_fun,
-          inv.link = ilf,
-          offset = if(!is.Waiver(of)) of else NULL
+          inv.link = ilf
         )
         names(p1) <- c("partial_effect", "mean")
         p1 <- cbind(variable = v, p1)
@@ -720,14 +696,14 @@ engine_glmnet <- function(x,
         df <- newdata
       } else {
         df <- model$predictors
-        df$w <- model$exposure
       }
       assertthat::assert_that(all(x.var %in% colnames(df)))
       df$rowid <- 1:nrow(df)
       # Match x.var to argument
       x.var <- match.arg(x.var, names(df), several.ok = FALSE)
       df_sub <- subset(df, stats::complete.cases(df))
-      if(!is.Waiver(model$offset)) ofs <- model$offset[df_sub$rowid,3] else ofs <- NULL
+      # Hold the offset constant like all other variables
+      if(!is.Waiver(model$offset)) ofs <- rep(mean(model$offset[["spatial_offset"]], na.rm = TRUE), nrow(df_sub)) else ofs <- NULL
       assertthat::assert_that(nrow(df_sub)>0)
 
       # Add all others as constant
@@ -743,15 +719,14 @@ engine_glmnet <- function(x,
           factor(lvl[1], levels = lvl)
       }
       # Predict with lambda
-      pred_gn <- predict(
-        object = mod,
-        newdata = df_sub,
-        weights = df_sub$w, # The second entry of unique contains the non-observed variables
-        newoffset = ofs,
-        s = determine_lambda(mod), # Determine best available lambda
-        fam = fam,
-        type = type
-      ) |> as.data.frame()
+      if(inherits(mod, "cva.glmnet")){
+        pred_gn <- predict(object = mod, newdata = df_sub, which = best_alpha_index(mod),
+                           newoffset = ofs, s = determine_lambda(mod), type = type)
+      } else {
+        pred_gn <- predict(object = mod, newdata = df_sub,
+                           newoffset = ofs, s = determine_lambda(mod), type = type)
+      }
+      pred_gn <- as.data.frame(pred_gn)
 
       # Now create spatial prediction
       template <- model_to_background(model)
@@ -785,12 +760,11 @@ engine_glmnet <- function(x,
         fitted_values <- predict(obj, model, s = 'lambda.1se')
         fitted_min <- predict(obj, model, s = 'lambda.min')
       } else {
-        alpha <- sapply(obj$modlist, function(z) min(z$cvup))
         fitted_values <- predict(obj, model,
-                                 which = which.min(alpha),
+                                 which = best_alpha_index(obj),
                                  s = 'lambda.1se')
         fitted_min <- predict(obj, model,
-                              which = which.min(alpha),
+                              which = best_alpha_index(obj),
                               s = 'lambda.min')
       }
       rd <- fitted_min[,1] - fitted_values[,1]
@@ -847,12 +821,6 @@ engine_glmnet <- function(x,
       }
 
       df <- newdata
-      if(nrow(df)!=length(model$exposure)){
-        # Assume the maximum (usually 1e6)
-        df$w <- model$exposure[which.max(model$exposure)]
-      } else {
-        df$w <- model$exposure # Also get exposure variable
-      }
       # Make a subset of non-na values
       df$rowid <- 1:nrow(df)
       df_sub <- base::subset(df, stats::complete.cases(df))
@@ -860,7 +828,7 @@ engine_glmnet <- function(x,
         cli::cli_alert_danger("Every observation has missing data?")
         df_sub <- df
       }
-      if(!is.Waiver(model$offset)) ofs <- model$offset[df_sub$rowid] else ofs <- NULL
+      if(!is.Waiver(model$offset)) ofs <- get_offset_at(model, df_sub) else ofs <- NULL
       assertthat::assert_that(nrow(df_sub)>0)
 
       if(getOption("ibis.runparallel",default = FALSE)){
@@ -881,7 +849,6 @@ engine_glmnet <- function(x,
             ms <- predict(
               object = mod,
               newdata = df_sub[s,],
-              weights = df_sub$w[s], # The second entry of unique contains the non-observed variables
               newoffset = ofs[s],
               na.action = "na.pass",
               s = lambda, # Determine best available lambda
@@ -892,14 +859,13 @@ engine_glmnet <- function(x,
             ms <- predict(
               object = mod,
               newdata = df_sub[s,],
-              alpha = mod$alpha[s],
-              weights = df_sub$w[s], # The second entry of unique contains the non-observed variables
+              which = best_alpha_index(mod),
               newoffset = ofs[s],
               na.action = "na.pass",
               s = lambda, # Determine the best lambda value
               fam = fam,
               type = type
-            )
+            ) |> as.data.frame()
           }
           return(ms)
         }
@@ -909,7 +875,6 @@ engine_glmnet <- function(x,
           pred_gn <- predict(
             object = mod,
             newdata = df_sub,
-            weights = df_sub$w, # The second entry of unique contains the non-observed variables
             newoffset = ofs,
             na.action = "na.pass",
             s = determine_lambda(mod), # Determine best available lambda
@@ -920,14 +885,13 @@ engine_glmnet <- function(x,
           pred_gn <- predict(
             object = mod,
             newdata = df_sub,
-            alpha = mod$alpha,
-            weights = df_sub$w, # The second entry of unique contains the non-observed variables
+            which = best_alpha_index(mod),
             newoffset = ofs,
             na.action = "na.pass",
             s = determine_lambda(mod), # Determine the best lambda value
             fam = fam,
             type = type
-          )
+          ) |> as.data.frame()
         }
       }
       names(pred_gn) <- layer

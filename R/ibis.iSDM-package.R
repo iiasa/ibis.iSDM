@@ -26,7 +26,7 @@
 ## usethis namespace: end
 NULL
 
-utils::globalVariables(c("background", "band", "bi_class", "bias",
+utils::globalVariables(c("background", "band", "bi_class", "bias", "case_weight",
                   "change", "cid", "cell", "cluster",
                   "data",
                   "form", "form2",

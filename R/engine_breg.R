@@ -85,7 +85,7 @@ engine_breg <- function(x,
   if(!is.Waiver(x$engine)) myLog('[Setup]','yellow','Replacing currently selected engine.')
 
   # Define new engine object of class
-  eg <- Engine
+  eg <- R6::R6Class(inherit = Engine, parent_env = Engine$parent_env, lock_objects = FALSE) # Subclass so methods set below do not leak into other engines
 
   # Dummy function for spatial latent effects
   eg$set("public", "calc_latent_spatial", function(type = NULL, priors = NULL){
@@ -216,20 +216,11 @@ engine_breg <- function(x,
       assertthat::assert_that(length(w) == nrow(df))
 
       model$biodiversity[[1]]$predictors <- df
-      model$biodiversity[[1]]$expect <- w * (1/model$biodiversity[[1]]$expect)
-
-      # Rasterize observed presences
-      pres <- terra::rasterize( guess_sf( model$biodiversity[[1]]$observations[,c("x","y")] ),
-                                bg, fun = 'count', background = 0)
-      # Get for the full dataset
-      w_full <- ppm_weights(df = model$predictors,
-                            pa = pres[],
-                            bg = bg,
-                            weight = 1 # Set those to 1 so that absences become ratio of pres/abs
-      )
-
-      # Add exposure to full model predictor
-      model$exposure <- w_full * (1/ unique(model$biodiversity[[1]]$expect)[1])
+      # DWPR weights are the exposure. BoomSpikeSlab has no case weights, so point weights cannot be used.
+      if(any(model$biodiversity[[1]]$expect != 1) && getOption('ibis.setupmessages', default = TRUE)){
+        myLog('[Estimation]','yellow','Point weights are not supported by engine_breg for poisson models and are ignored.')
+      }
+      model$biodiversity[[1]]$expect <- w
 
     } else if(fam == "binomial"){
       # calculating the case weights (equal weights)
@@ -341,7 +332,7 @@ engine_breg <- function(x,
     w <- model$biodiversity[[1]]$expect # The expected exposure
     # Get full prediction container
     full <- model$predictors
-    w_full <- model$exposure
+    w_full <- NULL # Predictions use an exposure of 1, i.e. are intensities per grid cell
 
     # Priors
     if(!is.Waiver(model$priors)){
@@ -355,21 +346,12 @@ engine_breg <- function(x,
       )
     } else { pp <- NULL }
 
-    # Get offset and add it to exposure
-    if(!is.Waiver(model$offset)){
-      # Add offset to full prediction and load vector
-      w <- w + model$biodiversity[[1]]$offset[, 'spatial_offset']
-      w_full <- w_full + model$offset[,'spatial_offset']
-      # negative exposure does not work, so normalize again to range of 1e-6 to 1
-      if(any(w < 0,na.rm = TRUE)) {
-        check_package('scales')
-        w <- scales::rescale(w, to = c(1e-6, 1))
-        w_full <- scales::rescale(w_full, to = c(1e-6, 1))
-      }
-      if(anyNA(w)){
-        w[is.na(w)] <- 1e-6
-        w_full[is.na(w_full)] <- 1e-6
-      }
+    # The offset is on the log scale, so it multiplies the exposure
+    if(!is.Waiver(model$offset) && fam == "poisson"){
+      w <- w * exp(get_offset_at(model, model$biodiversity[[1]]$observations))
+      ofs_full <- model$offset[["spatial_offset"]] # Full grid, same rows as model$predictors
+      ofs_full[!is.finite(ofs_full)] <- 0
+      w_full <- exp(ofs_full)
     }
 
     # Clamp?
@@ -438,7 +420,6 @@ engine_breg <- function(x,
       full$rowid <- 1:nrow(full)
       full_sub <- subset(full, stats::complete.cases(full))
       w_full_sub <- w_full[full_sub$rowid]
-      assertthat::assert_that((nrow(full_sub) == length(w_full_sub)) || is.null(w_full_sub) )
 
       # Now depending on parallization setting use foreach
       if(getOption("ibis.runparallel")){
@@ -503,7 +484,7 @@ engine_breg <- function(x,
     settings$set('end.time', Sys.time())
 
     # Definition of BREG Model object ----
-    obj <- DistributionModel # Make a copy to set new functions
+    obj <- R6::R6Class(inherit = DistributionModel, parent_env = DistributionModel$parent_env, lock_objects = FALSE) # Subclass so methods set below do not leak into other models
 
     # Partial effects
     obj$set("public", "partial", function(x.var = NULL, constant = NULL, variable_length = 100,
@@ -525,7 +506,8 @@ engine_breg <- function(x,
       model <- self$model
       df <- model$biodiversity[[1]]$predictors
       df <- subset(df, select = attr(mod$terms, "term.labels"))
-      w <- model$biodiversity[[1]]$expect # Also get exposure variable
+      # Exposure of 1 (per grid cell), with the offset held at its mean like all other variables
+      w <- if(!is.Waiver(model$offset)) exp(mean(model$offset[["spatial_offset"]], na.rm = TRUE)) else NULL
 
       # Match x.var to argument
       if(is.null(x.var)){
@@ -582,7 +564,7 @@ engine_breg <- function(x,
         pred_breg <- predict_boom(
           obj = mod,
           newdata = df2,
-          w = unique(w)[2], # The second entry of unique contains the non-observed variables
+          w = w,
           fam = fam,
           params = settings$data # Use the settings as list
         )            # Also attach the partial variable
@@ -651,7 +633,8 @@ engine_breg <- function(x,
         df <- model$predictors
       }
       df <- subset(df, select = attr(mod$terms, "term.labels"))
-      w <- model$biodiversity[[1]]$expect # Also get exposure variable
+      # Exposure of 1 (per grid cell), with the offset held at its mean like all other variables
+      w <- if(!is.Waiver(model$offset)) exp(mean(model$offset[["spatial_offset"]], na.rm = TRUE)) else NULL
 
       # Match x.var to argument
       if(is.null(x.var)){
@@ -683,7 +666,7 @@ engine_breg <- function(x,
       pred_breg <- predict_boom(
         obj = mod,
         newdata = df,
-        w = unique(w)[2], # The second entry of unique contains the non-observed variables
+        w = w,
         fam = fam,
         params = settings$data # Use the settings as list
       )
@@ -779,7 +762,8 @@ engine_breg <- function(x,
 
       df$rowid <- 1:nrow(df)
       df_sub <- subset(df, stats::complete.cases(df))
-      w <- model$biodiversity[[1]]$expect # Also get exposure variable
+      # Exposure of 1 (per grid cell) times the offset, if any
+      w <- if(!is.Waiver(model$offset)) exp(get_offset_at(model, df_sub)) else NULL
 
       # For Integrated model, take the last one
       fam <- model$biodiversity[[length(model$biodiversity)]]$family
@@ -789,7 +773,7 @@ engine_breg <- function(x,
         # Prediction function
         out <- predict_boom(obj = mod,
                             newdata = df_sub,
-                            w = unique(w)[2],
+                            w = w,
                             fam = fam,
                             params = settings$data,
                             run_future = TRUE,
@@ -811,7 +795,7 @@ engine_breg <- function(x,
           pred_breg <- predict_boom(
             obj = mod,
             newdata = df_sub[i,],
-            w = unique(w)[2],
+            w = w[i],
             fam = fam,
             params = settings$data
           )

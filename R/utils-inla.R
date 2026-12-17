@@ -254,127 +254,6 @@ built_formula_inla <- function(model, id, x, settings){
   return(form)
 }
 
-#' Calculate area of each voronoi polygon in a INLA mesh
-#'
-#' @param mesh inla.mesh mesh object.
-#' @param region.poly A supplied region.poly object. See INLA documentation.
-#' @param variant A character to which type of area calculation (Default: \code{'gpc'}).
-#' @param relative Should the total amount of area converted to relatives (Default: \code{FALSE}).
-#'
-#' @returns A [`vector`] with the area of each polygon.
-#'
-#' @keywords utils
-#'
-#' @noRd
-#'
-#' @keywords internal
-mesh_area = function(mesh, region.poly = NULL, variant = 'gpc', relative = FALSE){
-  assertthat::assert_that(inherits(mesh,'inla.mesh'),
-                          is.null(region.poly) || inherits(region.poly,'Spatial'),
-                          is.character(variant)
-  )
-  check_package("deldir")
-  # Function from SDraw
-  voronoi.polygons <- function (x, bounding.polygon = NULL, range.expand = 0.1)
-  {
-    if (!inherits(x, "SpatialPoints")) {
-      cli::cli_abort("Must pass a SpatialPoints* object to voronoi.polygons.")
-    }
-    crds = sp::coordinates(x)
-    if (is.null(bounding.polygon)) {
-      if (length(range.expand) == 1) {
-        range.expand <- rep(range.expand, 2)
-      }
-      else if (length(range.expand) > 2) {
-        cli::cli_alert_warning("Only first two elements of range.expand used in voronoi.polygons")
-        range.expand <- range.expand[1:2]
-      }
-      dxy <- diff(c(t(sp::bbox(x))))[c(1, 3)]
-      bb <- sp::bbox(x) + (matrix(dxy, nrow = 2, ncol = 1) %*%
-                             matrix(c(-1, 1), nrow = 1, ncol = 2)) * abs(range.expand)
-      bb <- c(t(bb))
-    } else {
-      bb = c(t(sp::bbox(bounding.polygon)))
-    }
-    z = deldir::deldir(crds[, 1], crds[, 2], rw = bb)
-    w = deldir::tile.list(z)
-    polys = vector(mode = "list", length = length(w))
-    for (i in seq(along = polys)) {
-      pcrds = cbind(w[[i]]$x, w[[i]]$y)
-      # 01/11/2022 -> Added as bug fix
-      if(nrow(pcrds)==0) next()
-      pcrds = rbind(pcrds, pcrds[1, ])
-      polys[[i]] = sp::Polygons(list(sp::Polygon(pcrds)), ID = as.character(i))
-    }
-    # 01/11/2022 -> Error removal
-    if(length(which(sapply(polys, is.null)))>0) {
-      crds <-  crds[-which(sapply(polys, is.null)),]
-      polys[which(sapply(polys, is.null))] <- NULL
-    }
-    SP = sp::SpatialPolygons(polys, proj4string = sp::CRS(sp::proj4string(x)))
-    voronoi = sp::SpatialPolygonsDataFrame(SP, data = data.frame(x = crds[,1],
-                                                                 y = crds[, 2],
-                                                                 area = sapply(methods::slot(SP, "polygons"), methods::slot, "area"),
-                                                                 row.names = sapply(methods::slot(SP, "polygons"), methods::slot, "ID")))
-    if (!is.null(bounding.polygon)) {
-      bounding.polygon <- rgeos::gUnion(bounding.polygon, bounding.polygon)
-      voronoi.clipped <- rgeos::gIntersection(voronoi, bounding.polygon,
-                                              byid = TRUE, id = row.names(voronoi))
-      df <- data.frame(voronoi)
-      df$area <- sapply(methods::slot(voronoi.clipped, "polygons"),
-                        methods::slot, "area")
-      voronoi <- sp::SpatialPolygonsDataFrame(voronoi.clipped,
-                                              df)
-    }
-    voronoi
-  }
-  # Precalculate the area of each
-  # Get areas for Voronoi tiles around each integration point
-  dd <- deldir::deldir(mesh$loc[,1], mesh$loc[,2])
-  tiles <- deldir::tile.list(dd)
-
-  if(variant == 'gpc'){
-    # Try to convert to spatial already
-    if(!inherits(region.poly, 'Spatial')) region.poly <- methods::as(region.poly,'Spatial')
-
-    poly.gpc <- methods::as(region.poly@polygons[[1]]@Polygons[[1]]@coords,'gpc.poly')
-    w <- sapply(tiles, function(p) rgeos::area.poly(rgeos::intersect(methods::as(cbind(p$x, p$y), 'gpc.poly'), poly.gpc)))
-    if(relative) w <- w / sum(w)
-  } else if (variant == 'gpc2'){
-    # Try to convert to spatial already
-    if(!inherits(region.poly, 'Spatial')) region.poly <- methods::as(region.poly,'Spatial')
-    tiles <- voronoi.polygons(sp::SpatialPoints(mesh$loc[, 1:2]))
-    w <- sapply(1:length(tiles), function(p) {
-      aux <- tiles[p, ]
-
-      if(rgeos::gIntersects(aux, region.poly) ) {
-        return(rgeos::gArea(rgeos::gIntersection(aux, region.poly)))
-      } else {
-        return(0)
-      }
-    })
-    assertthat::assert_that(assertthat::are_equal(round( sum(w) ), round( rgeos::gArea(region.poly) ) )) # Security check
-    if(relative) w <- w / sum(w)
-  } else {
-    # Convert to Spatial Polygons
-    polys <- sp::SpatialPolygons(lapply(1:length(tiles), function(i) {
-      p <- cbind(tiles[[i]]$x, tiles[[i]]$y)
-      n <- nrow(p)
-      sp::Polygons(list(sp::Polygon(p[c(1:n, 1), ])), i)
-    }),proj4string = mesh$crs)
-
-    # Calculate area of each polygon in km2
-    w <- sf::st_area(
-      sf::st_as_sf(polys)
-    ) |> units::set_units(km^2) |> as.numeric()
-    # Relative area
-    if(relative) w <- w / sum(w)
-  }
-
-  assertthat::assert_that(is.vector(w))
-  return(w)
-}
-
 #' Mesh to polygon script
 #'
 #' @param mesh A inla.mesh mesh object.
@@ -1020,7 +899,8 @@ inla_make_integration_stack <- function(mesh, mesh.area, model, id, joint = FALS
   # FIXME: Currently only two likelihoods are supported (binomial/poisson) with the NA order being the determining factor
   if(joint) ll_resp[[ 'observed' ]] <- cbind(rep(0, mesh$n), NA )
   if(!joint) ll_resp[[ 'observed' ]] <- cbind( rep(0, mesh$n) )
-  ll_resp[[ 'e' ]] <- as.numeric( mesh.area )
+  # Exposure in grid cells (not CRS units^2), so the intensity is per cell as in the other engines
+  ll_resp[[ 'e' ]] <- as.numeric( mesh.area ) / prod(terra::res(cov$get_data(df = FALSE)))
 
   # Effects list
   ll_effects <- list()

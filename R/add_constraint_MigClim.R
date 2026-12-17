@@ -124,7 +124,7 @@ methods::setMethod(
     if(is.factor(r)) r <- terra::as.int(r)
     suppressWarnings(
       terra::writeRaster(x = r, filename = file.path(dtmp, paste0(tr, ".tif")),
-                          dt = "INT2S", NAflag = -9999, overwrite = TRUE)
+                          datatype = "INT2S", NAflag = -9999, overwrite = TRUE)
     )
     params[["iniDist"]] <- file.path(dtmp, paste0(tr, ".tif")); rm(r)
 
@@ -139,7 +139,7 @@ methods::setMethod(
     params[["dispSteps"]] <- dispSteps
 
     # Dispersal kernel definition (expressed as probability)
-    assertthat::assert_that(all(dispKernel >=0 && dispKernel <=1))
+    assertthat::assert_that(all(dispKernel >=0 & dispKernel <=1))
     params[["dispKernel"]] <- dispKernel
 
     # Barrier

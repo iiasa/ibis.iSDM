@@ -111,7 +111,7 @@ engine_gdb <- function(x,
   if(!is.Waiver(x$engine)) message('Replacing currently selected engine.')
 
   # Define new engine object of class
-  eg <- Engine
+  eg <- R6::R6Class(inherit = Engine, parent_env = Engine$parent_env, lock_objects = FALSE) # Subclass so methods set below do not leak into other engines
 
   # Function to respecify the control parameters
   eg$set("public", "set_control", function(
@@ -243,23 +243,9 @@ engine_gdb <- function(x,
                        bg = bg,
                        weight = 1e-6
       )
-      df$w <- w * (1/model$biodiversity[[1]]$expect) # Also add as column
-
       model$biodiversity[[1]]$predictors <- df
-      model$biodiversity[[1]]$expect <- df$w
-
-      # Rasterize observed presences
-      pres <- terra::rasterize( guess_sf( model$biodiversity[[1]]$observations[,c("x","y")] ),
-                                bg, fun = 'count', background = 0)
-      # Get for the full dataset
-      w_full <- ppm_weights(df = model$predictors,
-                            pa = pres[],
-                            bg = bg,
-                            weight = 1 # Set those to 1 so that absences become ratio of pres/abs
-      )
-
-      # Add exposure to full model predictor
-      model$exposure <- w_full * (1/unique(model$biodiversity[[1]]$expect)[1])
+      # DWPR weights enter as log exposure offset; expect keeps the user point weights
+      model$biodiversity[[1]]$ppm_weight <- w
 
     } else if(model$biodiversity[[1]]$family == 'binomial'){
       # calculating the case weights (equal weights)
@@ -339,11 +325,6 @@ engine_gdb <- function(x,
       full <- subset(full, stats::complete.cases(full))
       # Clamp?
       if( settings$get("clamp") ) full <- clamp_predictions(model, full)
-      # Weight scaling
-      full_w <- scale_weight(model$exposure)
-      if(length(full_w)!=nrow(full)){
-        full$w <- full_w[as.numeric(full$cellid)]
-      } else full$w <- full_w
       assertthat::assert_that(
         all(model$biodiversity[[1]]$predictors_names %in% names(full)),
         all(names(full[,model$biodiversity[[1]]$predictors_names]) %in% names(data)),
@@ -351,32 +332,17 @@ engine_gdb <- function(x,
       )
     } else { full <- NULL }
 
-    # Rescale exposure
-    w <- scale_weight(w)
-
     assertthat::assert_that(
       is.null(w) || length(w) == nrow(data),
       is.formula(equation),
       msg = "(Internal) Number of weights do not match number of observations?"
     )
 
-    if(!is.Waiver(model$offset)){
-      # And for biodiversity object
-      n <- cbind(model$biodiversity[[1]]$offset[,"spatial_offset"],
-                 model$biodiversity[[1]]$offset[,"spatial_offset"]) |> as.data.frame()
-      names(n) <- c( "spatial_offset", paste0('offset(',"spatial_offset",')') )
-      # Add weights
-      # n <- n + w
-      data <- cbind(data, n)
-      if(!settings$get("inference_only")){
-        # Add offset to full prediction and load vector
-        n <- data.frame(model$offset[as.numeric(full$cellid), "spatial_offset"], model$offset[as.numeric(full$cellid), "spatial_offset"] )
-        names(n) <- c( "spatial_offset", paste0('offset(',"spatial_offset",')') )
-        # Add weights
-        # n <- n + full$w
-        full <- cbind(full, n)
-      }
-    }
+    # Link-scale offset: log DWPR weights (point process exposure) plus any spatial offset.
+    # mboost ignores vector offsets for new data, so predictions add the spatial offset themselves.
+    ofs <- if(!is.null(model$biodiversity[[1]]$ppm_weight)) log(model$biodiversity[[1]]$ppm_weight) else 0
+    if(!is.Waiver(model$offset)) ofs <- ofs + get_offset_at(model, model$biodiversity[[1]]$observations)
+    if(all(ofs == 0)) ofs <- NULL
 
     # --- #
     # Fit the base model
@@ -387,9 +353,9 @@ engine_gdb <- function(x,
       mboost::gamboost(
         formula = equation,
         data = data,
-        # weights = w,
+        weights = w,
         family = fam,
-        offset = w, # Add exposure as offset
+        offset = ofs,
         control = bc2
       )
     },silent = FALSE)
@@ -398,9 +364,9 @@ engine_gdb <- function(x,
       mboost::gamboost(
         formula = equation,
         data = data,
-        # weights = w,
+        weights = w,
         family = fam,
-        offset = w, # Add exposure as offset
+        offset = ofs,
         control = bc
       )
     },silent = FALSE)
@@ -412,9 +378,9 @@ engine_gdb <- function(x,
         mboost::gamboost(
           formula = equation,
           data = data,
-          # weights = w,
+          weights = w,
           family = fam,
-          offset = w, # Add exposure as offset
+          offset = ofs,
           control = bc
         )
       },silent = FALSE)
@@ -447,7 +413,7 @@ engine_gdb <- function(x,
         cvf <- mboost::cv(stats::model.weights(fit_gdb),B = 5, type = "kfold")
         try({cvm <- mboost::cvrisk(fit_gdb,
                                    folds = cvf, grid = grs,
-                                   papply = parallel::parLapply )
+                                   papply = lapply )
         }, silent = TRUE)
         rm(cvf, grs)
       }
@@ -492,9 +458,8 @@ engine_gdb <- function(x,
           suppressWarnings(
             mboost::predict.mboost(object = fit_gdb,
                                    newdata = full[s,],
-                                   type = self$get_data('params')$type,
-                                   aggregate = 'sum',
-                                   offset = full$w[s])
+                                   type = "link",
+                                   aggregate = 'sum')
           )
         }
 
@@ -502,14 +467,16 @@ engine_gdb <- function(x,
         # Make a prediction
         suppressWarnings(
           pred_gdb <- mboost::predict.mboost(object = fit_gdb, newdata = full,
-                                             type = self$get_data('params')$type,
-                                             aggregate = 'sum',
-                                             offset = full$w)
+                                             type = "link",
+                                             aggregate = 'sum')
         )
       }
+      # Exposure of 1 (per grid cell) plus the spatial offset, then back-transform
+      pred_gdb <- pred_gdb + get_offset_at(model, full)
+      if(self$get_data('params')$type != "link") pred_gdb <- fit_gdb$family@response(pred_gdb)
 
       # Fill output
-      prediction[as.numeric(full$cellid)] <- pred_gdb[,1]
+      prediction[as.numeric(full$cellid)] <- as.numeric(pred_gdb)
       names(prediction) <- 'mean'
       rm(pred_gdb)
     } else {
@@ -523,7 +490,7 @@ engine_gdb <- function(x,
     for(entry in names(bc)) settings$set(entry, bc[[entry]])
 
     # Definition of GDB Model object ----
-    obj <- DistributionModel # Make a copy to set new functions
+    obj <- R6::R6Class(inherit = DistributionModel, parent_env = DistributionModel$parent_env, lock_objects = FALSE) # Subclass so methods set below do not leak into other models
 
     # Project function
     obj$set("public", "project", function(newdata, type = NULL, layer = "mean"){
@@ -579,7 +546,7 @@ engine_gdb <- function(x,
           suppressWarnings(
             mboost::predict.mboost(object = mod,
                                    newdata = newdata_sub[s,],
-                                   type = type,
+                                   type = "link",
                                    aggregate = 'sum')
           )
         }
@@ -587,14 +554,17 @@ engine_gdb <- function(x,
         # Predict
         y <- suppressWarnings(
           mboost::predict.mboost(object = mod, newdata = newdata_sub,
-                                 type = type, aggregate = 'sum')
+                                 type = "link", aggregate = 'sum')
         )
       }
+      # Exposure of 1 (per grid cell) plus the spatial offset, then back-transform
+      y <- y + get_offset_at(model, newdata_sub)
+      if(type != "link") y <- mod$family@response(y)
 
       # Make empty template
       if(nrow(newdata)==nrow(model$predictors)){
         prediction <- try({model_to_background(model)}, silent = TRUE)
-        prediction[as.numeric(newdata_sub$rowid)] <- y[,1]
+        prediction[as.numeric(newdata_sub$rowid)] <- as.numeric(y)
       } else {
         assertthat::assert_that(utils::hasName(newdata_sub,"x")&&utils::hasName(newdata_sub,"y"),
                                 msg = "Projection data.frame has no valid coordinates or differs in grain!")
@@ -604,7 +574,7 @@ engine_gdb <- function(x,
                       type = "xyz") |>
             emptyraster()
         }, silent = TRUE)
-        prediction[as.numeric(newdata_sub$rowid)] <- y[,1]
+        prediction[as.numeric(newdata_sub$rowid)] <- as.numeric(y)
       }
       names(prediction) <- "mean" # Rename to mean, layer parameter gets ignored for this engine
       return(prediction)

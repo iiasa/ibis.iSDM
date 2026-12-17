@@ -55,8 +55,7 @@ to use all covariates (if specified).}
 weights used in the modelling. Larger weights indicate higher weighting
 relative to any other datasets. By default set to \code{1} if only one
 dataset is added. A \code{\link{vector}} is also supported but must be of the same
-length as \code{"poipo"}.
-\strong{Note: Weights are reformated to the inverse for models with area offsets (e.g. 5 is converted to 1/5).}}
+length as \code{"poipo"}. Weights multiply each point's contribution to the likelihood.}
 
 \item{separate_intercept}{A \code{\link{logical}} value stating whether a separate
 intercept is to be added in shared likelihood models for engines

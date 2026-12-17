@@ -29,6 +29,10 @@ NULL
 #' * probability that a given variable is chosen for a splitting rule
 #' * probability of splitting that variable at a particular value (Not yet implemented)
 #'
+#' \code{dbarts} has no Poisson likelihood. Presence-only data is therefore fitted
+#' as a binary presence/pseudo-absence model, and predictions are relative
+#' probabilities, not intensities.
+#'
 #' @returns An [Engine].
 #'
 #' @references
@@ -106,7 +110,7 @@ engine_bart <- function(x,
   if(!is.Waiver(x$engine)) myLog('[Setup]','yellow','Replacing currently selected engine.')
 
   # Define new engine object of class
-  eg <- Engine
+  eg <- R6::R6Class(inherit = Engine, parent_env = Engine$parent_env, lock_objects = FALSE) # Subclass so methods set below do not leak into other engines
 
   # Dummy function for spatial latent effects
   eg$set("public", "calc_latent_spatial", function(type = NULL, priors = NULL){
@@ -153,8 +157,8 @@ engine_bart <- function(x,
 
     # Add pseudo-absence points if necessary
     if('poipo' == model$biodiversity[[1]]$type && model$biodiversity[[1]]$family == 'poisson') {
-      # Warning since PPMs are not really performing / correctly set up in bart
-      if(getOption('ibis.setupmessages', default = TRUE)) myLog('[Estimation]','yellow','Engine BART prone to overfit Poisson-distributed occurrence data.\nConsider non-linear xgboost as alternative!')
+      # dbarts has no Poisson likelihood, so presence-only data is fitted as presence/background (binary)
+      if(getOption('ibis.setupmessages', default = TRUE)) myLog('[Estimation]','yellow','Engine BART cannot fit a Poisson point process. Fitting presence/background as binary model instead.')
 
       # Get background layer
       bg <- self$get_data('template')
@@ -192,7 +196,8 @@ engine_bart <- function(x,
                                              rep(1, nrow(presabs)-length(model$biodiversity[[1]]$expect) ))
       }
 
-      # Overwrite observation data
+      # Overwrite observation data, with counts per grid cell (aggregated observations) as presence
+      presabs[['observed']] <- ifelse(presabs[['observed']] > 0, 1, 0)
       model$biodiversity[[1]]$observations <- presabs
 
       # Preprocessing security checks
@@ -202,40 +207,18 @@ engine_bart <- function(x,
                                nrow(df) == nrow(model$biodiversity[[1]]$observations)
       )
 
-      # Add offset if existent
-      if(!is.Waiver(model$offset)){
-        ofs <- get_rastervalue(coords = df[,c('x','y')],
-                               env = model$offset_object,
-                               rm.na = FALSE)
-        # ofs <- get_ngbvalue(coords = df[,c('x','y')],
-        #                     env =  model$offset,
-        #                     longlat = terra::is.lonlat(bg),
-        #                     field_space = c('x','y')
-        # )
-        model$biodiversity[[1]]$offset <- ofs
-      }
-
-      # Define expectation as very small vector following Renner et al.
-      w <- ppm_weights(df = df,
-                       pa = model$biodiversity[[1]]$observations[['observed']],
-                       bg = bg,
-                       weight = 1 # Set those to 1 so that absences become ratio of pres/abs
-      )
-      df$w <- w # Also add as column
-
       model$biodiversity[[1]]$predictors <- df
-      model$biodiversity[[1]]$expect <- w * (1/model$biodiversity[[1]]$expect) # Multiply with provided weights
-    } else {
-      # If family is not poisson, assume factor distribution for response
-      assertthat::assert_that(  length( unique(model$biodiversity[[1]]$observations[['observed']])) == 2)
-      # calculating the case weights (equal weights)
-      # the order of weights should be the same as presences and backgrounds in the training data
-      prNum <- as.numeric(table(model$biodiversity[[1]]$observations[['observed']])["1"]) # number of presences
-      bgNum <- as.numeric(table(model$biodiversity[[1]]$observations[['observed']])["0"]) # number of backgrounds
-      w <- ifelse(model$biodiversity[[1]]$observations[['observed']] == 1, 1, prNum / bgNum)
-      model$biodiversity[[1]]$expect <- w * model$biodiversity[[1]]$expect # Multiply with provided weights
-      model$biodiversity[[1]]$observations[['observed']] <- factor(model$biodiversity[[1]]$observations[['observed']])
+      model$biodiversity[[1]]$family <- "binomial"
     }
+    # Binary presence/(pseudo-)absence data
+    assertthat::assert_that(  length( unique(model$biodiversity[[1]]$observations[['observed']])) == 2)
+    # calculating the case weights (equal weights)
+    # the order of weights should be the same as presences and backgrounds in the training data
+    prNum <- as.numeric(table(model$biodiversity[[1]]$observations[['observed']])["1"]) # number of presences
+    bgNum <- as.numeric(table(model$biodiversity[[1]]$observations[['observed']])["0"]) # number of backgrounds
+    w <- ifelse(model$biodiversity[[1]]$observations[['observed']] == 1, 1, prNum / bgNum)
+    model$biodiversity[[1]]$expect <- w * model$biodiversity[[1]]$expect # Multiply with provided weights
+    model$biodiversity[[1]]$observations[['observed']] <- factor(model$biodiversity[[1]]$observations[['observed']])
 
     # Split up factors as this is done anyway during the fitting!
     # Check for factors and split them up
@@ -356,24 +339,8 @@ engine_bart <- function(x,
       is.formula(equation)
     )
 
-    if(!is.Waiver(model$offset)){
-      # Add offset to full prediction and load vector
-      if(model$biodiversity[[1]]$family == "poisson"){
-        # Offsets are only supported for binary dbarts models, but maybe there is an option
-        if(getOption('ibis.setupmessages', default = TRUE)) myLog('[Estimation]','yellow','Offsets are not supported for poisson models. Trying to modify weights.')
-        w <- w + model$biodiversity[[1]]$offset[,"spatial_offset"]
-        # Check and correct for issues
-        if(any(w < 0, na.rm = TRUE)) {
-          w <- scales::rescale(w, to = c(1e-6, 1))
-        }
-        if(anyNA(w)){
-          w[is.na(w)] <- 1e-6
-        }
-      } else if(model$biodiversity[[1]]$family == "binomial"){
-        # Set the created ranges and binaryOffset
-        off <- model$biodiversity[[1]]$offset[,"spatial_offset"]
-      }
-    } else { off = 0.0 }
+    # Offset on the (probit) link scale
+    off <- if(is.Waiver(model$offset)) 0.0 else get_offset_at(model, model$biodiversity[[1]]$observations)
 
     # Specify splitprobs depending on whether priors have been set
     if( !is.Waiver(params[["priors"]]) ){
@@ -474,7 +441,7 @@ engine_bart <- function(x,
       }
       params <- self$get_data("params")
       full$rowid <- 1:nrow(full)
-      if(is.Waiver(model$offset)) of <- NULL else of <- scales::rescale(model$offset[full$cellid, "spatial_offset"], to = c(1e-6, 1))
+      if(is.Waiver(model$offset)) of <- NULL else of <- get_offset_at(model, full)
 
       if(getOption("ibis.runparallel",default = FALSE)){
         ensure_doFuture()
@@ -482,7 +449,6 @@ engine_bart <- function(x,
         out <- predict_bart(obj = fit_bart,
                             newdata = full[, model$biodiversity[[1]]$predictors_names],
                             params = params,
-                            w = w,
                             of = of,
                             # FIXME: Somehow parallel prediction do not work with dbarts (RNG)
                             # All estimates are 0.5 (random)
@@ -494,7 +460,6 @@ engine_bart <- function(x,
         out <- predict_bart(obj = fit_bart,
                             newdata = full[, model$biodiversity[[1]]$predictors_names],
                             params = params,
-                            w = w,
                             of = of,
                             run_future = FALSE,
                             N = NULL)
@@ -523,7 +488,7 @@ engine_bart <- function(x,
     for(entry in names(params)) settings$set(entry, params[[entry]])
 
     # Definition of BART Model object ----
-    obj <- DistributionModel # Make a copy to set new functions
+    obj <- R6::R6Class(inherit = DistributionModel, parent_env = DistributionModel$parent_env, lock_objects = FALSE) # Subclass so methods set below do not leak into other models
 
     # Partial effects
     obj$set("public", "partial", function(x.var = NULL, constant = NULL, variable_length = 100,
@@ -651,6 +616,7 @@ engine_bart <- function(x,
       suppressWarnings(
         pred_bart <- predict(object = self$get_data('fit_best'),
                              newdata = newdata,
+                             offset = if(is.Waiver(model$offset)) NULL else get_offset_at(model, newdata),
                              type = type) |> t()
       )
       assertthat::assert_that(nrow(pred_bart) == nrow(newdata))

@@ -108,7 +108,7 @@ engine_scampr <- function(x,
   if(!is.Waiver(x$engine)) myLog('[Setup]','yellow','Replacing currently selected engine.')
 
   # Define new engine object of class
-  eg <- Engine
+  eg <- R6::R6Class(inherit = Engine, parent_env = Engine$parent_env, lock_objects = FALSE) # Subclass so methods set below do not leak into other engines
 
   # Dummy function for spatial latent effects
   eg$set("public", "calc_latent_spatial", function(type = NULL, priors = NULL){
@@ -199,7 +199,7 @@ engine_scampr <- function(x,
         w <- ppm_weights(df = presabs,
                          pa = presabs$observed,
                          bg = bg,
-                         use_area = TRUE,
+                         use_area = FALSE, # Intensity per grid cell, as in the other engines
                          weight = 1e-6, # Arbitrary small weight
                          type = "DWPR" # Weights for down-weighted Poisson regression
         )
@@ -216,16 +216,6 @@ engine_scampr <- function(x,
                                  any(!is.na(presabs[['observed']])),
                                  nrow(df) == nrow(model$biodiversity[[j]]$observations)
         )
-
-        # Add offset if existent
-        if(!is.Waiver(model$offset)){
-          ofs <- get_rastervalue(coords = df[,c('x','y')],
-                                 env = model$offset_object,
-                                 rm.na = FALSE)
-          # Rename to spatial offset
-          names(ofs)[which(names(ofs)==names(model$offset_object))] <- "spatial_offset"
-          model$biodiversity[[j]]$offset <- ofs
-        }
 
         model$biodiversity[[j]]$predictors <- df
 
@@ -352,16 +342,8 @@ engine_scampr <- function(x,
     full <- model$predictors
     assertthat::assert_that(nrow(full)>1) # Security check?
 
-    # Get offset and add it to exposure
-    if(!is.Waiver(model$offset)){
-      # Add offset to full prediction and load vector
-      # Get whichever is poipo
-      ind <- which(sapply(model$biodiversity, function(z) z$type)=="poipo")
-      ofs <- model$biodiversity[[ind]]$offset[, 'spatial_offset']
-      ofs_pred <- model$offset[,'spatial_offset']
-      df$spatial_offset <- ofs
-      full$spatial_offset <- ofs_pred
-    } else { ofs <- NULL; ofs_pred <- NULL }
+    # scampr has no offset argument
+    if(!is.Waiver(model$offset) && getOption('ibis.setupmessages', default = TRUE)) myLog('[Estimation]','yellow','Offsets are not supported by scampr. Ignored!')
 
     # Clamp?
     if( settings$get("clamp") ) full <- clamp_predictions(model, full)
@@ -382,45 +364,44 @@ engine_scampr <- function(x,
     if( (settings$get('optim_hyperparam')) ){
       if(getOption('ibis.setupmessages', default = TRUE)) myLog('[Estimation]','yellow',
                                                                 'No hyperparameter optimization for scampr implemented!')
+    }
+    # Prepare and fit model depending on type
+    # For LGCP and binomial
+    if(model.type %in% c("PO", "PA")){
+      suppressWarnings(
+        fit_scampr <- try({
+          scampr::scampr(
+            formula = equation,
+            data = df,
+            quad.weights.name = "scampr.quad.size",
+            model.type = model.type,
+            coord.names = c("x", "y"),
+            latent.po.biasing = FALSE,
+            include.sre = latent,
+            se = TRUE,
+            maxit = params$maxit # Number iterations
+          )
+        },silent = FALSE)
+      )
     } else {
-      # Prepare and fit model depending on type
-      # For LGCP and binomial
-      if(model.type %in% c("PO", "PA")){
-        suppressWarnings(
-          fit_scampr <- try({
-            scampr::scampr(
-              formula = equation,
-              data = df,
-              quad.weights.name = "scampr.quad.size",
-              model.type = model.type,
-              coord.names = c("x", "y"),
-              latent.po.biasing = FALSE,
-              include.sre = latent,
-              se = TRUE,
-              maxit = params$maxit # Number iterations
-            )
-          },silent = FALSE)
-        )
-      } else {
-        # Integrated model
-        suppressWarnings(
-          fit_scampr <- try({
-            scampr::scampr(
-              formula = equation,
-              bias.formula = ~ 1, # FIXME: This does not work at the moment.
-              pa.data = df.pa,
-              data = df.po,
-              model.type = model.type,
-              latent.po.biasing = FALSE,
-              coord.names = c("x", "y"),
-              quad.weights.name = "scampr.quad.size",
-              include.sre = latent,
-              se = TRUE,
-              maxit = params$maxit # Number iterations
-            )
-          },silent = FALSE)
-        )
-      }
+      # Integrated model
+      suppressWarnings(
+        fit_scampr <- try({
+          scampr::scampr(
+            formula = equation,
+            bias.formula = ~ 1, # FIXME: This does not work at the moment.
+            pa.data = df.pa,
+            data = df.po,
+            model.type = model.type,
+            latent.po.biasing = FALSE,
+            coord.names = c("x", "y"),
+            quad.weights.name = "scampr.quad.size",
+            include.sre = latent,
+            se = TRUE,
+            maxit = params$maxit # Number iterations
+          )
+        },silent = FALSE)
+      )
     }
 
     if(inherits(fit_scampr, "try-error")) cli::cli_abort("Model failed to converge with provided input data!")
@@ -478,7 +459,7 @@ engine_scampr <- function(x,
     settings$set('model.type', model.type)
 
     # Definition of SCAMPR Model object ----
-    obj <- DistributionModel # Make a copy to set new functions
+    obj <- R6::R6Class(inherit = DistributionModel, parent_env = DistributionModel$parent_env, lock_objects = FALSE) # Subclass so methods set below do not leak into other models
 
     # Partial effect functions
     # Partial effects
@@ -760,7 +741,6 @@ engine_scampr <- function(x,
 
       df <- newdata
       df$rowid <- 1:nrow(df)
-      if(!is.Waiver(model$offset)) ofs <- model$offset else ofs <- NULL
       assertthat::assert_that(nrow(df)>0)
       # Make a subset of non-na values
       df_sub <- subset(df, stats::complete.cases(df))

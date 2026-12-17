@@ -98,7 +98,7 @@ engine_glm <- function(x,
   if(!is.Waiver(x$engine)) myLog('[Setup]','yellow','Replacing currently selected engine.')
 
   # Define new engine object of class
-  eg <- Engine
+  eg <- R6::R6Class(inherit = Engine, parent_env = Engine$parent_env, lock_objects = FALSE) # Subclass so methods set below do not leak into other engines
 
   # Dummy function for spatial latent effects
   eg$set("public", "calc_latent_spatial", function(type = NULL, priors = NULL){
@@ -209,20 +209,9 @@ engine_glm <- function(x,
       assertthat::assert_that(length(w) == nrow(df))
 
       model$biodiversity[[1]]$predictors <- df
-      model$biodiversity[[1]]$expect <- w * (1/model$biodiversity[[1]]$expect) # Multiply with prior weight
-
-      # Rasterize observed presences
-      pres <- terra::rasterize( guess_sf(model$biodiversity[[1]]$observations[,c("x","y")]),
-                                bg, fun = 'count', background = 0)
-      # Get for the full dataset
-      w_full <- ppm_weights(df = model$predictors,
-                            pa = pres[],
-                            bg = bg,
-                            weight = 1 # Set those to 1 so that absences become ratio of pres/abs
-      )
-
-      # Add exposure to full model predictor
-      model$exposure <- w_full * (1/unique(model$biodiversity[[1]]$expect)[1]) # Multiply with prior weight (first value)
+      # DWPR: response observed/w with case weights w; user point weights scale each likelihood term
+      model$biodiversity[[1]]$ppm_weight <- w
+      model$biodiversity[[1]]$expect <- w * model$biodiversity[[1]]$expect
 
     } else if(fam == "binomial"){
       # Check that observations are all <=1
@@ -286,10 +275,11 @@ engine_glm <- function(x,
                 data.frame(observed = model$biodiversity[[1]]$observations[,'observed', drop = TRUE])
     )
     df <- subset(df, select = c(model$biodiversity[[1]]$predictors_names, "observed"))
-    w <- df$w <- model$biodiversity[[1]]$expect # The expected exposure
+    w <- model$biodiversity[[1]]$expect # Case weights
+    df$w <- if(is.null(model$biodiversity[[1]]$ppm_weight)) w else model$biodiversity[[1]]$ppm_weight # DWPR weight in observed/w
+    df$case_weight <- w # A data column, since weights are evaluated within data first (where w is the DWPR weight)
     # Get full prediction container
     full <- model$predictors
-    w_full <- model$exposure
     assertthat::assert_that(nrow(df)<=nrow(full)) # Security check?
 
     # Subset the predictor types to only those present
@@ -330,7 +320,7 @@ engine_glm <- function(x,
       fit_glm <- try({
         stats::glm(formula = form,
                    data = df,
-                   weights = w, # Case weights
+                   weights = case_weight, # Case weights
                    family = fam,
                    na.action = "na.pass",
                    control = params$control
@@ -384,8 +374,7 @@ engine_glm <- function(x,
                                newdata = full[s,],
                                type = params$type,
                                se.fit = TRUE,
-                               na.action = "na.pass",
-                               weights = w_full[s,]
+                               na.action = "na.pass"
             )
           }
           y
@@ -409,8 +398,7 @@ engine_glm <- function(x,
                              newdata = full,
                              type = params$type,
                              se.fit = TRUE,
-                             na.action = "na.pass",
-                             weights = w_full
+                             na.action = "na.pass"
           )
         },silent = TRUE)
       }
@@ -433,7 +421,7 @@ engine_glm <- function(x,
     settings$set('end.time', Sys.time())
 
     # Definition of GLMNET Model object ----
-    obj <- DistributionModel # Make a copy to set new functions
+    obj <- R6::R6Class(inherit = DistributionModel, parent_env = DistributionModel$parent_env, lock_objects = FALSE) # Subclass so methods set below do not leak into other models
 
     # Partial effect functions
     obj$set("public", "partial",
@@ -460,6 +448,8 @@ engine_glm <- function(x,
               df <- model$biodiversity[[length(model$biodiversity)]]$predictors
               df <- subset(df, select = attr(mod$terms, "term.labels"))
               variables <- names(df)
+              # The offset term of the formula is read from the data by predict()
+              if(!is.Waiver(model$offset)) df$spatial_offset <- model$biodiversity[[length(model$biodiversity)]]$offset[["spatial_offset"]]
 
               # Match x.var to argument
               if(is.null(x.var)){
@@ -497,11 +487,6 @@ engine_glm <- function(x,
                 assertthat::assert_that(nrow(df2)>1, ncol(df2)>1)
               }
 
-              # Get offset if set
-              if(!is.Waiver(model$offset)){
-                of <- model$offset$spatial_offset
-              } else of <- new_waiver()
-
               # Inverse link function
               ilf <- switch (settings$get('type'),
                              "link" = NULL,
@@ -519,8 +504,7 @@ engine_glm <- function(x,
                 p1 <- compute_partial_dependence(
                   object = mod, pred.var = v, pred.grid = df2, train = df,
                   predict_fun = glm_predict_fun,
-                  inv.link = ilf,
-                  offset = if(!is.Waiver(of)) of else NULL
+                  inv.link = ilf
                 )
                 names(p1) <- c("partial_effect", "mean")
                 p1 <- cbind(variable = v, p1)
@@ -567,7 +551,6 @@ engine_glm <- function(x,
         df <- newdata
       } else {
         df <- model$predictors
-        df$w <- model$exposure
       }
       assertthat::assert_that(all(x.var %in% colnames(df)))
       df$rowid <- 1:nrow(df)
@@ -580,6 +563,8 @@ engine_glm <- function(x,
       } else {
         for(n in names(df)) if(!n %in% c(x.var, "rowid", "w")) df[[n]] <- constant
       }
+      # Hold the offset constant like all other variables
+      if(!is.Waiver(model$offset)) df$spatial_offset <- mean(model$offset[["spatial_offset"]], na.rm = TRUE)
       # Reclassify factor levels
       if(any(model$predictors_types$type=="factor")){
         lvl <- levels(model$predictors[[model$predictors_types$predictors[model$predictors_types$type=="factor"]]])
@@ -591,7 +576,6 @@ engine_glm <- function(x,
       pred_glm <- stats::predict.glm(
         object = mod,
         newdata = df,
-        weights = df$w, # The second entry of unique contains the non-observed variables
         se.fit = FALSE,
         na.action = "na.pass",
         fam = fam,
@@ -671,67 +655,35 @@ engine_glm <- function(x,
       }
 
       df <- newdata
-      df$w <- model$exposure # Also get exposure variable
       df$rowid <- 1:nrow(df)
-      if(!is.Waiver(model$offset)) ofs <- model$offset else ofs <- NULL
+      # The offset term of the formula is read from the data by predict()
+      if(!is.Waiver(model$offset)) df$spatial_offset <- get_offset_at(model, df)
       assertthat::assert_that(nrow(df)>0)
 
       # Run in parallel if specified or not.
       if( getOption('ibis.runparallel',default = FALSE) ){
         ensure_doFuture()
-
-        # Prediction function
-        do_run <- function() {
-          # Chunck the data
-          splits <- chunk_data(df, N = getOption("ibis.nthread",default = 10),index_only = TRUE)
-
-          y <- foreach::foreach(s = splits,
-                                .inorder = TRUE
-                                # .options.future = list(globals = ))
-          ) %dofuture% {
-            stats::predict.glm(object = mod,
-                               newdata = df[s,],
-                               type = type,
-                               se.fit = FALSE,
-                               na.action = "na.pass",
-                               weights = df$w[s]
-            )
-          }
-          y
+        # Chunk the data
+        splits <- chunk_data(df, N = getOption("ibis.nthread",default = 10),index_only = TRUE)
+        result <- foreach::foreach(s = splits,
+                                   .inorder = TRUE
+        ) %dofuture% {
+          stats::predict.glm(object = mod,
+                             newdata = df[s,],
+                             type = type,
+                             se.fit = FALSE,
+                             na.action = "na.pass"
+          )
         }
-        # Run
-        result <- do_run()
-        # Combine all
-        # FIXME: hacky list flattener, but works. Reduce and do.call failed
-        pred_glm <- list()
-        for(k in 1:length(result)){
-          pred_glm[['fit']] <- c(pred_glm[['fit']], result[[k]]$fit)
-        }
-        pred_glm <- as.data.frame(pred_glm)
-
+        pred_glm <- data.frame(fit = unlist(result, use.names = FALSE))
       } else {
-        if(is.null(ofs)){
-          pred_glm <- stats::predict.glm(
-            object = mod,
-            newdata = df,
-            weights = df$w, # The second entry of unique contains the non-observed variables
-            se.fit = FALSE,
-            na.action = "na.pass",
-            fam = fam,
-            type = type
-          ) |> as.data.frame()
-        } else {
-          pred_glm <- stats::predict.glm(
-            object = mod,
-            newdata = df,
-            weights = df$w, # The second entry of unique contains the non-observed variables
-            offset = ofs,
-            se.fit = FALSE,
-            na.action = "na.pass",
-            fam = fam,
-            type = type
-          ) |> as.data.frame()
-        }
+        pred_glm <- stats::predict.glm(
+          object = mod,
+          newdata = df,
+          se.fit = FALSE,
+          na.action = "na.pass",
+          type = type
+        ) |> as.data.frame()
       }
       names(pred_glm) <- layer
       assertthat::assert_that(nrow(pred_glm)>0, nrow(pred_glm) == nrow(df))

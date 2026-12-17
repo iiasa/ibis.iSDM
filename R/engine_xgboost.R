@@ -128,7 +128,7 @@ engine_xgboost <- function(x,
   if(!is.Waiver(x$engine)) myLog('[Setup]','yellow','Replacing currently selected engine.')
 
   # Define new engine object of class
-  eg <- Engine
+  eg <- R6::R6Class(inherit = Engine, parent_env = Engine$parent_env, lock_objects = FALSE) # Subclass so methods set below do not leak into other engines
 
   # Dummy function for spatial latent effects
   eg$set("public", "calc_latent_spatial", function(type = NULL, priors = NULL){new_waiver()},overwrite = TRUE)
@@ -260,23 +260,8 @@ engine_xgboost <- function(x,
       assertthat::assert_that(length(w) == nrow(df))
 
       model$biodiversity[[1]]$predictors <- df
-      model$biodiversity[[1]]$expect <- w * (1/model$biodiversity[[1]]$expect)
-
-      # Get for the full dataset
-      pres <- terra::rasterize(x = guess_sf( model$biodiversity[[1]]$observations[,c("x","y")] ),
-                               y = bg, fun = 'length', background = 0)
-      w_full <- ppm_weights(df = model$predictors,
-                            pa = pres[],
-                            bg = bg,
-                            weight = 1 # Set those to 1 so that absences become ratio of pres/abs
-      )
-      # Multiply with first weight value
-      w_full <- w_full * (1/unique(model$biodiversity[[1]]$expect)[1])
-      assertthat::assert_that(
-        !anyNA(w_full), all(is.finite(log(w_full))),
-        !anyNA(w_full),
-        length(w_full) == nrow(model$predictors)
-      )
+      # DWPR weights enter as exposure (base margin); expect keeps the user point weights
+      model$biodiversity[[1]]$ppm_weight <- w
 
     } else if(fam == "binary:logistic"){
       # calculating the case weights (equal weights)
@@ -386,17 +371,14 @@ engine_xgboost <- function(x,
     }
 
     if(fam == "count:poisson"){
-      # Specifically for count poisson data we will set the areas
-      assertthat::assert_that(all(is.finite(log(w))))
-      # as an exposure offset for the base_margin
-      xgboost::setinfo(df_train, "base_margin", log(w))
-      # xgboost::setinfo(df_test, "base_margin", log(w[ind_test]))
-      if(!settings$get('inference_only')){
-        assertthat::assert_that(nrow(df_pred) == length(w_full),
-                                all(is.finite(log(w_full))) )
-        xgboost::setinfo(df_pred, "base_margin", log(w_full))
+      if(!is.null(model$biodiversity[[1]]$ppm_weight)){
+        # Point process: log(DWPR weight) as exposure offset and user point weights as case weights.
+        # Predictions get no exposure, i.e. they are intensities per grid cell.
+        assertthat::assert_that(all(is.finite(log(model$biodiversity[[1]]$ppm_weight))))
+        xgboost::setinfo(df_train, "base_margin", log(model$biodiversity[[1]]$ppm_weight))
+        xgboost::setinfo(df_train, "weight", model$biodiversity[[1]]$expect)
       }
-      params$eval_metric <- "logloss"
+      params$eval_metric <- "poisson-nloglik" # logloss is for binary outcomes
     } else if(fam == 'binary:logistic'){
       params$eval_metric <- "logloss"
     }
@@ -411,55 +393,18 @@ engine_xgboost <- function(x,
     for(entry in names(xgb_prior_params)) params[[entry]] <- xgb_prior_params[[entry]]
 
     if(!is.Waiver(model$offset) ){
-      # Set offset to 1 (log(0)) in case nothing is found
-      if(is.null(xgboost::getinfo(df_train, "base_margin"))) {
-        of_train <- rep(1, nrow(model$biodiversity[[1]]$observations[,c("x","y")]))
-        if(!settings$get('inference_only')) of_pred <- rep(1, nrow(model$offset))
-      } else {
-        # For the offset we simply add the (log-transformed) offset to the existing one
-        # given that for example log(2*3) == log(2) + log(3)
-        of_train <- xgboost::getinfo(df_train, "base_margin")
-        # of_test <- xgboost::getinfo(df_test, "base_marginfit_xgb") |> exp()
-        if(!settings$get('inference_only')){
-          of_pred <- xgboost::getinfo(df_pred, "base_margin")
-        }
-      }
-      # -- Add offset to full prediction and load vector --
-
-      # Respecify offset
-      # (Set NA to 1 so that log(1) == 0)
-      of <- model$offset; of[, "spatial_offset" ] <- ifelse(is.na(of[, "spatial_offset" ]), 1, of[, "spatial_offset"])
-      of1 <- get_rastervalue(coords = model$biodiversity[[1]]$observations[,c("x","y")],
-                             env = model$offset_object,
-                             rm.na = FALSE
-      )
-      names(of1)[which(names(of1)==names(model$offset_object))] <- "spatial_offset"
-      # of2 <- get_rastervalue(coords = model$biodiversity[[1]]$observations[ind_test,c("x","y")],
-      #                        env = model$offset_object,
-      #                        rm.na = FALSE
-      #                     # longlat = terra::is.lonLat(self$get_data("template")),
-      #                     # field_space = c('x','y')
-      # )
-      # names(of2)[which(names(of2)==names(model$offset_object))] <- "spatial_offset"
-      assertthat::assert_that(nrow(of1) == length(of_train)) # nrow(of2) == length(of_test)
-      of_train <- of_train + of1[,"spatial_offset"]
-      # of_test <- of_test + of2[,"spatial_offset"]
-      # Check that values are valid
-      assertthat::assert_that(all(is.finite(of_train)), !anyNA(of_train), )
-
-      # Set the new offset
-      xgboost::setinfo(df_train, "base_margin", ( of_train ))
-      # xgboost::setinfo(df_test, "base_margin", of_test)
-      if(!settings$get('inference_only')){
-        assertthat::assert_that(nrow(of) == length(of_pred))
-        of_pred <- of_pred + of[,"spatial_offset"]
-
-        assertthat::assert_that(
-          !anyNA(of_pred), all(is.finite(of_pred))
-        )
-        # Set the new offset
-        xgboost::setinfo(df_pred, "base_margin", ( of_pred ))
-      }
+      # Add the (log-scale) spatial offset to any existing base margin
+      of_train <- xgboost::getinfo(df_train, "base_margin")
+      if(length(of_train) == 0) of_train <- 0
+      xgboost::setinfo(df_train, "base_margin",
+                       of_train + get_offset_at(model, model$biodiversity[[1]]$observations))
+    }
+    # xgboost adds base_score only where no base_margin is set, so predictions need one whenever training had one
+    if(!settings$get('inference_only') && length(xgboost::getinfo(df_train, "base_margin")) > 0){
+      of_pred <- if(is.Waiver(model$offset)) rep(0, nrow(df_pred)) else model$offset[["spatial_offset"]]
+      assertthat::assert_that(nrow(df_pred) == length(of_pred))
+      of_pred[!is.finite(of_pred)] <- 0
+      xgboost::setinfo(df_pred, "base_margin", of_pred)
     }
 
     # --- #
@@ -587,11 +532,14 @@ engine_xgboost <- function(x,
             params = test_params,
             data = df_train,
             nrounds = 100,
+            evals = list(train = df_train), # Needed for an evaluation log
             verbose = ifelse(verbose, 1, 0)
           )
         )
         if(verbose) pb$tick()
-        parameters_df$eval[row] <- min(test_xgb$evaluation_log[,2])
+        evl <- attr(test_xgb, "evaluation_log") # xgboost >= 3 keeps the log as attribute
+        if(is.null(evl)) evl <- test_xgb$evaluation_log
+        parameters_df$eval[row] <- min(evl[[2]])
       }
       # Get the one with minimum error and replace params values
       p <- parameters_df[which.min(parameters_df$eval),]
@@ -613,7 +561,8 @@ engine_xgboost <- function(x,
         early_stopping_rounds = 10
       )
       # Set new number of rounds
-      nround <- fit_cv$best_iteration
+      best <- c(fit_cv$early_stop$best_iteration, fit_cv$best_iteration) # xgboost >= 3 and older
+      if(length(best) > 0) nrounds <- best[1]
     }
 
     # Remove unneeded parameters
@@ -669,7 +618,7 @@ engine_xgboost <- function(x,
     for(entry in names(params)) settings$set(entry, params[entry])
 
     # Definition of XGBOOST Model object ----
-    obj <- DistributionModel # Make a copy to set new functions
+    obj <- R6::R6Class(inherit = DistributionModel, parent_env = DistributionModel$parent_env, lock_objects = FALSE) # Subclass so methods set below do not leak into other models
 
     # Partial effects
     obj$set("public", "partial", function(x.var = NULL, constant = NULL, variable_length = 100, values = NULL,
@@ -737,10 +686,8 @@ engine_xgboost <- function(x,
         df2 <- dplyr::select(newdata, dplyr::any_of(x.var))
       }
 
-      # Get offset if set
-      if(!is.Waiver(model$offset)){
-        of <- model$offset$spatial_offset
-      } else of <- new_waiver()
+      # Offsets of the training rows (no exposure: partial effects are per grid cell)
+      of <- if(!is.Waiver(model$offset) || !is.null(model$biodiversity[[1]]$ppm_weight)) get_offset_at(model, model$biodiversity[[length(model$biodiversity)]]$observations) else NULL
 
       # Inverse link function
       ilf <- switch(settings$get('type'),
@@ -748,10 +695,11 @@ engine_xgboost <- function(x,
                      "response" = if(model$biodiversity[[1]]$family == 'poisson') exp else logistic
       )
 
-      # Prediction function for xgboost
+      # Prediction function for xgboost (link scale)
       xgb_predict_fun <- function(object, newdata) {
         dm <- xgboost::xgb.DMatrix(data = data.matrix(newdata))
-        as.numeric(predict(object, dm))
+        if(!is.null(of)) xgboost::setinfo(dm, "base_margin", of)
+        as.numeric(predict(object, dm, outputmargin = TRUE))
       }
 
       pp <- data.frame()
@@ -761,8 +709,7 @@ engine_xgboost <- function(x,
         p1 <- compute_partial_dependence(
           object = mod, pred.var = v, pred.grid = df2, train = df,
           predict_fun = xgb_predict_fun,
-          inv.link = ilf,
-          offset = if(!is.Waiver(of)) of else NULL
+          inv.link = ilf
         )
         names(p1) <- c("partial_effect", "mean")
         p1 <- cbind(variable = v, p1)
@@ -911,6 +858,8 @@ engine_xgboost <- function(x,
           }
         }
         newdata <- xgboost::xgb.DMatrix(data.matrix(newdata))
+        # Same margin as in training (see train): spatial offset, or 0 for point process models
+        if(!is.Waiver(model$offset) || !is.null(model$biodiversity[[1]]$ppm_weight)) xgboost::setinfo(newdata, "base_margin", get_offset_at(model, newdata_copy))
       } else {cli::cli_abort("Not implemented. Supply a data.frame as newdata!")}
 
       # Make a prediction
@@ -989,12 +938,6 @@ engine_xgboost <- function(x,
       }
       names(cofs) <- c("Feature", "Beta", "Sigma")
       return(cofs)
-    },overwrite = TRUE)
-
-    # Save the model object
-    obj$set("public", "save", function(fname, what = "fit_best"){
-      assertthat::assert_that(is.character(fname))
-      xgboost::xgb.save( self$get_data(what), fname)
     },overwrite = TRUE)
 
     out <- obj$new(name = "XGBOOST-Model")

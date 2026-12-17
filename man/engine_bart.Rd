@@ -44,6 +44,10 @@ Prior distributions can furthermore be set for:
 \item probability that a given variable is chosen for a splitting rule
 \item probability of splitting that variable at a particular value (Not yet implemented)
 }
+
+\code{dbarts} has no Poisson likelihood. Presence-only data is therefore fitted
+as a binary presence/pseudo-absence model, and predictions are relative
+probabilities, not intensities.
 }
 \examples{
 \dontrun{

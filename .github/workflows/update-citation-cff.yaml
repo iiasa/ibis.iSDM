@@ -29,8 +29,8 @@ jobs:
 
       - uses: r-lib/actions/setup-r-dependencies@v2
         with:
-          # The citation update only needs cffr and V8; skip non-CRAN suggest packages
-          # that aren't needed for this workflow.
+          # Install hard dependencies only; this workflow only needs cffr and V8.
+          dependencies: '"hard"'
           extra-packages: |
             any::cffr,
             any::V8,

@@ -356,12 +356,11 @@ BiodiversityDistribution <- R6::R6Class(
       assertthat::assert_that(
         is.null(what) || is.character(what)
       )
-      if(is.null(what)){
+      keep <- setdiff(names(self$offset), what)
+      if(is.null(what) || length(keep) == 0){
         self$offset <- new_waiver()
       } else {
-        of <- self$offset
-        of <- terra::subset(of, -what)
-        self$offset <- of
+        self$offset <- self$offset[[keep]]
       }
       return(self)
     },
@@ -449,6 +448,7 @@ BiodiversityDistribution <- R6::R6Class(
         } else {
           cli::cli_alert_warning("No control of type {type} found.")
         }
+        self$control <- co
       }
       return(self)
     },

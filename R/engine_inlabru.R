@@ -172,7 +172,7 @@ engine_inlabru <- function(x,
   if(!is.Waiver(x$engine)) myLog('[Setup]','yellow','Replacing currently selected engine.')
 
   # Define new engine object of class
-  eg <- Engine
+  eg <- R6::R6Class(inherit = Engine, parent_env = Engine$parent_env, lock_objects = FALSE) # Subclass so methods set below do not leak into other engines
 
   # Function to create a mesh
   eg$set("public", "create_mesh", function(model){
@@ -932,7 +932,7 @@ engine_inlabru <- function(x,
     for(entry in names(params)) settings$set(entry, params[[entry]])
 
     # Definition of INLA Model object ----
-    obj <- DistributionModel # Make a copy to set new functions
+    obj <- R6::R6Class(inherit = DistributionModel, parent_env = DistributionModel$parent_env, lock_objects = FALSE) # Subclass so methods set below do not leak into other models
 
     # Projection function
     obj$set("public", "project", function(newdata, type = NULL, form = NULL,

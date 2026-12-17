@@ -161,9 +161,7 @@ engine_inla <- function(x,
     if(is.null(mesh$crs))  mesh$crs <- sf::st_crs(x$background)
 
     # Calculate area
-    ar <- suppressWarnings(
-      mesh_area(mesh = mesh, region.poly = region.poly, variant = area)
-    )
+    ar <- inlabru::fm_int(mesh)$weight |> as.vector()
   } else {
     mesh <- new_waiver()
     ar <- new_waiver()
@@ -196,7 +194,7 @@ engine_inla <- function(x,
   if(!is.Waiver(x$engine)) myLog('[Setup]','yellow','Replacing currently selected engine.')
 
   # Define new engine object of class
-  eg <- Engine
+  eg <- R6::R6Class(inherit = Engine, parent_env = Engine$parent_env, lock_objects = FALSE) # Subclass so methods set below do not leak into other engines
 
   # Function to create a mesh
   eg$set("public", "create_mesh", function(model){
@@ -222,6 +220,15 @@ engine_inla <- function(x,
       )
     )
     bdry$loc <- INLA::inla.mesh.map(bdry$loc)
+
+    # Get all coordinates of observations
+    locs <- collect_occurrencepoints(model, include_absences = FALSE,
+                                     tosf = FALSE)
+    locs <- locs[,c("x","y")]# Get only the coordinates
+
+    assertthat::assert_that(
+      nrow(locs)>0, ncol(locs)==2
+    )
 
     # Try and infer mesh parameters if not set
     if(is.null(params$max.edge)){
@@ -250,15 +257,6 @@ engine_inla <- function(x,
       params$cutoff <- cutoff
     }
 
-    # Get all coordinates of observations
-    locs <- collect_occurrencepoints(model, include_absences = FALSE,
-                                     tosf = FALSE)
-    locs <- locs[,c("x","y")]# Get only the coordinates
-
-    assertthat::assert_that(
-      nrow(locs)>0, ncol(locs)==2
-    )
-
     # suppressWarnings(
     #   mesh <- INLA::inla.mesh.2d(
     #     # Point localities
@@ -281,7 +279,7 @@ engine_inla <- function(x,
                                      max.edge = params$max.edge,
                                      crs = sf::st_crs(model$background)
     )
-    if(is.na(mesh$crs) || is.null(mesh$crs)) fmesher::fm_crs(mesh) <- sf::st_crs(x$background)
+    if(is.na(mesh$crs) || is.null(mesh$crs)) fmesher::fm_crs(mesh) <- sf::st_crs(model$background)
 
     # Calculate area weight
     ar <- inlabru::fm_int(mesh)$weight |> as.vector()
@@ -848,7 +846,7 @@ engine_inla <- function(x,
     settings$set('end.time', Sys.time())
 
     # Definition of INLA Model object ----
-    obj <- DistributionModel # Make a copy to set new functions
+    obj <- R6::R6Class(inherit = DistributionModel, parent_env = DistributionModel$parent_env, lock_objects = FALSE) # Subclass so methods set below do not leak into other models
 
     # Projection function
     obj$set("public", "project", function(newdata, mode = 'coef',

@@ -341,7 +341,7 @@ methods::setMethod(
         ex <- subset(ex, stats::complete.cases(ex))
         if(nrow(ex)<5) cli::cli_abort("Not enough values for clustering found...")
         clus <- stats::kmeans(ex, centers = 2)
-        tr <- clus$centers[which.max(clus$centers[,1])]
+        tr <- mean(clus$centers[,1]) # Midpoint between the two cluster centres
         rm(clus, ex)
       } else {
         # Optimized threshold statistics using the modEvA package

@@ -334,16 +334,20 @@ methods::setMethod(
     ####   Start of projection   ####
     # ----------------------------- #
 
-    # Now convert to data.frame and subset
-    df <- new_preds$get_data(df = TRUE)
-
-    # cell ids are need to match integrated prediction to future pred
-    if (!is.Waiver(fit$.internals)) {
-      id_tmp <- terra::extract(x = fit$get_data(), y = df[,1:2], cells = TRUE, layer = 1)
-      df$cell <- id_tmp$cell # this should work because order stays the same
+    # Convert to data.frame one time slice at a time, as the full cube can exceed memory
+    new_data <- new_preds$get_data()
+    get_slice <- function(i){
+      # Single-step cubes from raster_to_stars() have a bare time dimension that cannot be subset
+      df <- as.data.frame(if(dim(new_data)[3] == 1) new_data else new_data[,,,i])
+      # cell ids are need to match integrated prediction to future pred
+      if (!is.Waiver(fit$.internals)) {
+        id_tmp <- terra::extract(x = fit$get_data(), y = df[,1:2], cells = TRUE, layer = 1)
+        df$cell <- id_tmp$cell # this should work because order stays the same
+      }
+      names(df)[1:3] <- tolower(names(df)[1:3]) # Assuming the first three attributes are x,y,t
+      df
     }
-
-    names(df)[1:3] <- tolower(names(df)[1:3]) # Assuming the first three attributes are x,y,t
+    df <- get_slice(1)
     assertthat::assert_that(nrow(df)>0,
                             utils::hasName(df,'x'), utils::hasName(df,'y'), utils::hasName(df,'time'),
                             msg = "Error: Projection data and training data are not of equal size and format!")
@@ -362,15 +366,14 @@ methods::setMethod(
                        paste(colnames(df), collapse = ", ")))
       }
     }
-    df <- dplyr::select(df, dplyr::any_of(expected_cols))
-
-    df$time <- to_POSIXct(df$time)
-    # Convert all units classes to numeric or character to avoid problems
-    df <- units::drop_units(df)
+    rm(df)
+    times <- to_POSIXct(stars::st_get_dimension_values(new_data, 3))
+    times_order <- order(times)
+    times <- times[times_order]
 
     # ------------------ #
     if(getOption('ibis.setupmessages', default = TRUE)) myLog('[Scenario]','green','Starting suitability projections for ',
-                                              length(unique(df$time)), ' timesteps from ', paste(range(df$time), collapse = " <> "))
+                                              length(times), ' timesteps from ', paste(range(times), collapse = " <> "))
 
     # Now for each unique element, loop and project in order
     proj <- terra::rast()
@@ -378,15 +381,18 @@ methods::setMethod(
 
     if(getOption('ibis.setupmessages', default = TRUE)){
       pb <- progress::progress_bar$new(format = "Creating projections (:spin) [:bar] :percent",
-                                       total = length(unique(df$time)))
+                                       total = length(times))
     }
 
-    times <- sort(unique(df$time))
-
-    for(step in times){ # step = times[1]
+    # Index loop as for() over a POSIXct vector drops the class
+    for(k in seq_along(times)){
+      step <- times[k]
 
       # Get data
-      nd <- subset(df, time == step)
+      nd <- dplyr::select(get_slice(times_order[k]), dplyr::any_of(expected_cols))
+      nd$time <- to_POSIXct(nd$time)
+      # Convert all units classes to numeric or character to avoid problems
+      nd <- units::drop_units(nd)
 
       # check that timestep has data
       assertthat::assert_that(nrow(nd)>0, !all(is.na(dplyr::select(nd, dplyr::any_of(mod_pred_names)))))
@@ -560,7 +566,7 @@ methods::setMethod(
             mask_rast <- alignRasters(mask_rast, out, method = "ngb", func = terra::modal, cl = FALSE)
             mask_rast <- terra::extend(mask_rast, out)
           }
-          out <- terra::mask(out, mask_rast)
+          out <- terra::mask(out, mask_rast, maskvalues = c(NA, 0))
           out[is.na(out)] <- 0
           out <- terra::mask(out, background)
         }
@@ -742,9 +748,8 @@ methods::setMethod(
           if (is.null(x.length)) {
             x.length = length(y)
           }
-          if(length(y[!is.na(y)]) < 8) {
-            y <- rep(NA, x.length)
-          } else {
+          # loess needs at least 8 values, otherwise keep the series unchanged
+          if(length(y[!is.na(y)]) >= 8) {
             x <- 1:x.length
             p <- suppressWarnings( stats::loess(y ~ x, span = s,
                                                 data.frame(x = x, y = y)) )
@@ -765,12 +770,12 @@ methods::setMethod(
         terra::time(new_proj) <- times
         proj <- new_proj; rm(new_proj)
         # Were thresholds calculated? If yes, recalculate on the smoothed estimates
-        if(terra::nlyr(proj_thresh)>0 && terra::hasValues(proj_thresh)){
+        if(terra::nlyr(proj_thresh)>0 && terra::hasValues(proj_thresh) && !is.Waiver(scenario_threshold)){
           new_thresh <- proj
           new_thresh[new_thresh < scenario_threshold[1]] <- 0
           new_thresh[new_thresh >= scenario_threshold[1]] <- 1
           names(new_thresh) <- names(proj_thresh)
-          thresh <- new_thresh; rm(new_thresh)
+          proj_thresh <- new_thresh; rm(new_thresh)
         }
       }
     }

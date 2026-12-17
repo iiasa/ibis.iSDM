@@ -48,39 +48,6 @@ built_formula_stan <- function(model, id, x, settings){
   return(form)
 }
 
-#' Checks whether cmdstanr is available and otherwise tries to install it
-#'
-#' @param install A [`logical`] factor to indicate whether cmdstanr should be
-#' directly installed (Default: \code{TRUE}).
-#' @param ask [`logical`] whether the cmdstanr package is to be installed
-#' (Default: \code{FALSE}).
-#'
-#' @keywords stan utils
-#'
-#' @noRd
-#'
-#' @keywords internal
-stan_check_cmd <- function(install = TRUE, ask = FALSE){
-  assertthat::assert_that(
-    is.logical(install), is.logical(ask)
-  )
-  # Check if available
-  if(!requireNamespace("cmdstanr", quietly = TRUE)){
-    if(install){
-      if(ask){ a <- utils::askYesNo("Install cmdstanr?") } else { a <- TRUE}
-      if(a){
-        utils::install.packages("cmdstanr", repos = c("https://mc-stan.org/r-packages/", getOption("repos")))
-        cmdstanr::check_cmdstan_toolchain()
-        cmdstanr::install_cmdstan(cores = 2)
-      }
-    } else {
-      check_package("cmdstanr")
-    }
-  } else {
-    invisible()
-  }
-}
-
 #' Prepare Stan input for shared-beta multi-dataset SDMs
 #'
 #' @keywords internal
@@ -181,21 +148,6 @@ stan_prepare_model <- function(model, settings, template){
       bd$stan_offset <- log(quad) + as.numeric(spatial_offset)
       bd$stan_weight <- as.numeric(user_weight)
       bd$expect <- bd$stan_weight
-
-      pres_points <- bd$observations[bd$observations$observed > 0, c("x", "y"), drop = FALSE]
-      pres_raster <- terra::rasterize(x = guess_sf(pres_points),
-                                      y = template, fun = 'count', background = 0)
-      full_quad <- ppm_weights(df = model$predictors,
-                               pa = as.vector(pres_raster[]),
-                               bg = template,
-                               weight = 1,
-                               type = "DWPR")
-      full_quad[!is.finite(full_quad) | full_quad <= 0] <- .Machine$double.eps
-      bd$stan_projection_offset <- log(full_quad)
-      bd$stan_default_offset <- stats::median(log(quad[presabs$observed == 0]), na.rm = TRUE)
-      if(!is.finite(bd$stan_default_offset)){
-        bd$stan_default_offset <- stats::median(log(quad), na.rm = TRUE)
-      }
     } else {
       bd$observations[['observed']] <- ifelse(bd$observations[['observed']] >= 1, 1, 0)
       prNum <- sum(bd$observations[['observed']] == 1)
@@ -431,22 +383,8 @@ stan_align_newdata <- function(newdata, model){
 #' @keywords internal
 #' @noRd
 stan_prediction_offset <- function(model, newdata, component = NULL, offset = NULL){
-  component <- stan_component(model, component)
-  components <- model$stan$components
+  # Point process predictions use an exposure of 1 (intensity per grid cell)
   out <- rep(0, nrow(newdata))
-
-  if(components$type[component] == "poipo"){
-    bd <- model$biodiversity[[component]]
-    if(!is.null(bd$stan_projection_offset) &&
-       length(bd$stan_projection_offset) == nrow(newdata) &&
-       nrow(newdata) == nrow(model$predictors)){
-      out <- bd$stan_projection_offset
-    } else {
-      default_offset <- bd$stan_default_offset
-      if(is.null(default_offset) || !is.finite(default_offset)) default_offset <- 0
-      out <- rep(default_offset, nrow(newdata))
-    }
-  }
 
   if(!is.null(offset)){
     assertthat::assert_that(length(offset) == nrow(newdata))
@@ -1023,10 +961,6 @@ posterior_predict_stanfit <- function(obj, form, newdata, type = "predictor",
     is.numeric(offset)
   )
 
-  a <- beta %*% t(A)
-  a <- sweep(a, 1, intercept_draws, "+")
-  a <- sweep(a, 2, offset, "+")
-
   if(is.null(link)){
     link <- switch(family,
                    "poisson" = "log",
@@ -1035,20 +969,29 @@ posterior_predict_stanfit <- function(obj, form, newdata, type = "predictor",
   }
   link <- match.arg(link, c("log", "logit", "cloglog", "identity"), several.ok = FALSE)
 
-  if(type == "response"){
-    a <- switch(link,
-                "log" = exp(a),
-                "logit" = ilink(a, link = "logit"),
-                "cloglog" = ilink(a, link = "cloglog"),
-                "identity" = a)
-  }
+  # Summarize in chunks of cells so the draws x cells matrix stays at ~1e7 values
+  chunk_size <- max(1, floor(1e7 / nrow(beta)))
+  preds <- matrix(NA_real_, nrow = nrow(A), ncol = 5)
+  for(ch in split(seq_len(nrow(A)), ceiling(seq_len(nrow(A)) / chunk_size))){
+    a <- beta %*% t(A[ch, , drop = FALSE])
+    a <- sweep(a, 1, intercept_draws, "+")
+    a <- sweep(a, 2, offset[ch], "+")
 
-  # Finally summarize
-  preds <- cbind(
-    matrixStats::colMeans2(a, na.rm = TRUE),
-    matrixStats::colQuantiles(a, probs = c(.05,.5,.95), na.rm = TRUE),
-    matrixStats::colSds(a, na.rm = TRUE)
-  )
+    if(type == "response"){
+      a <- switch(link,
+                  "log" = exp(a),
+                  "logit" = ilink(a, link = "logit"),
+                  "cloglog" = ilink(a, link = "cloglog"),
+                  "identity" = a)
+    }
+
+    preds[ch, ] <- cbind(
+      matrixStats::colMeans2(a, na.rm = TRUE),
+      matrixStats::colQuantiles(a, probs = c(.05,.5,.95), na.rm = TRUE, drop = FALSE),
+      matrixStats::colSds(a, na.rm = TRUE)
+    )
+  }
+  rm(a)
 
   # ---- #
   # Create output with cellid

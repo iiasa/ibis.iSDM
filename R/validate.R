@@ -233,8 +233,8 @@ methods::setMethod(
         o <- add_pseudoabsence(df = point,
                                field_occurrence = point_column,
                                template = threshold,
-                               settings = pseudoabs_settings(background = threshold,nrpoints = nrow(df2)*2)) |>
-          subset(subset = observed == 0)
+                               settings = pseudoabs_settings(background = threshold,nrpoints = nrow(df2)*2))
+        o <- o[o[[point_column]] == 0, ]
         o$name <- dataset
         o <- o[,which(names(o) %in% names(df2))]
         o$pred <- get_rastervalue(coords = o, env = prediction)[[layer]]
@@ -260,7 +260,7 @@ methods::setMethod(
       out <- try({.validatethreshold(df2 = df2, point_column = point_column, mod = mod,
                                      name = dataset, method = method, id = as.character(mod$id))
       })
-      if(inherits(out, "try-error")) return(NULL)
+      if(inherits(out, "try-error")) next
       results <- rbind.data.frame(results, out)
     }
     # Return result
@@ -455,7 +455,8 @@ methods::setMethod(
     }
     # Mean Absolute Percentage Error Loss
     MAPE <- function(pred, obs, na.rm = TRUE){
-      mean(abs((obs - pred)/obs), na.rm = TRUE)
+      # Undefined where obs is 0 (absences)
+      mean(abs((obs - pred)/obs)[obs != 0], na.rm = TRUE)
     }
     # Function for log loss/cross-entropy loss.
     Poisson_LogLoss <- function(y_pred, y_true) {
@@ -523,7 +524,7 @@ methods::setMethod(
         # obs <- df2[df2[[point_column]]>0,]
         # abs <- df2[sample(which(df2[[point_column]]==0), size = nrow(obs)), ]
         # test <- rbind(obs, abs)
-        boi <- ecospat.boyce(obs = df2[[point_column]], fit = df2$pred, nclass = 0, PEplot = FALSE)
+        boi <- ecospat.boyce(obs = df2$pred[df2[[point_column]] > 0], fit = df2$pred, nclass = 0, PEplot = FALSE)
         boi$Boyce <- boi$Spearman.cor
       }
     }, silent = TRUE)

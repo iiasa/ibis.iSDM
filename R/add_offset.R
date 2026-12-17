@@ -204,7 +204,7 @@ methods::setMethod(
     y <- x$clone(deep = TRUE)
 
     # Now remove the offset
-    y$rm_offset()
+    y$rm_offset(layer)
   }
 )
 

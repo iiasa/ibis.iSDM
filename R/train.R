@@ -222,7 +222,7 @@ methods::setMethod(
     control <- x$get_control()
 
     # Check linear for esm train
-    if(is.Waiver(x$get_control())){
+    if(!is.Waiver(control)){
       if(utils::hasName(control,"train")){
         # For ESM based training, only linear training supported!
         if(!only_linear){
@@ -595,7 +595,6 @@ methods::setMethod(
           env = model$offset_object,
           rm.na = FALSE
         )
-        ofs <- subset(ofs, miss)
         assertthat::assert_that(nrow(ofs) == nrow( model$biodiversity[[id]]$observations ))
         # Rename
         names(ofs)[which(names(ofs)==names(model$offset_object))] <- "spatial_offset"
@@ -1182,30 +1181,7 @@ methods::setMethod(
               .internals[[id]] <- list(model = out, name = pred_name)
             }
           } else if(method_integration == "offset"){
-            # Adding the prediction as offset
-            new <- out$get_data("prediction")
-            # Back transforming offset to linear scale
-            new[] <- switch (model$biodiversity[[id]]$family,
-                             "binomial" = ilink(new[], link = "logit"),
-                             "poisson" = ilink(new[], link = "log")
-            )
-            if(is.Waiver(model$offset)){
-              ofs <- terra::as.data.frame(new, xy = TRUE, na.rm = FALSE)
-              names(ofs)[which(names(ofs)==names(new))] <- "spatial_offset"
-              model[['offset']] <- ofs
-              # Also add offset object for faster extraction
-              model[['offset_object']] <- new
-            } else {
-              # New offset
-              news <- sum( model[['offset_object']], new, na.rm = TRUE)
-              news <- terra::mask(news, x$background)
-              model[['offset_object']] <- news
-              ofs <- terra::as.data.frame(news, xy = TRUE, na.rm = FALSE)
-              names(ofs)[which(names(ofs)=="layer")] <- "spatial_offset"
-              model[['offset']] <- ofs
-              rm(news)
-            }
-            rm(new)
+            model <- add_prediction_offset(model, out$get_data("prediction"), model$biodiversity[[id]]$family)
           } else if(method_integration == "prior"){
             # Use the previous model to define and set priors
             po <- get_priors(out, x$engine$name)
@@ -1321,30 +1297,7 @@ methods::setMethod(
               .internals[[id]] <- list(model = out, name = pred_name)
             }
           } else if(method_integration == "offset"){
-            # Adding the prediction as offset
-            new <- out$get_data("prediction")
-            # Back transforming offset to linear scale
-            new[] <- switch (model$biodiversity[[id]]$family,
-                             "binomial" = ilink(new[], link = "logit"),
-                             "poisson" = ilink(new[], link = "log")
-            )
-            if(is.Waiver(model$offset)){
-              ofs <- terra::as.data.frame(new, xy = TRUE, na.rm = FALSE)
-              names(ofs)[which(names(ofs)==names(new))] <- "spatial_offset"
-              model[['offset']] <- ofs
-              # Also add offset object for faster extraction
-              model[['offset_object']] <- new
-            } else {
-              # New offset
-              news <- sum( model[['offset_object']], new, na.rm = TRUE)
-              news <- terra::mask(news, x$background)
-              model[['offset_object']] <- news
-              ofs <- terra::as.data.frame(news, xy = TRUE, na.rm = FALSE)
-              names(ofs)[which(names(ofs)=="layer")] <- "spatial_offset"
-              model[['offset']] <- ofs
-              rm(news)
-            }
-            rm(new)
+            model <- add_prediction_offset(model, out$get_data("prediction"), model$biodiversity[[id]]$family)
           } else if(method_integration == "prior"){
             # Use the previous model to define and set priors
             po <- get_priors(out, x$engine$name)
@@ -1455,33 +1408,7 @@ methods::setMethod(
               .internals[[id]] <- list(model = out, name = pred_name)
             }
           } else if(method_integration == "offset"){
-            # Adding the prediction as offset
-            new <- out$get_data("prediction")[["mean"]]
-            # Back transforming offset to linear scale
-            new[] <- switch (model$biodiversity[[id]]$family,
-                             "binomial" = ilink(new[], link = "logit"),
-                             "poisson" = ilink(new[], link = "log")
-            )
-            names(new) <- "spatial_offset"
-
-            if(is.Waiver(model$offset)){
-              ofs <- terra::as.data.frame(new, xy = TRUE, na.rm = FALSE)
-              names(ofs)[which(names(ofs)==names(new))] <- "spatial_offset"
-              model[['offset']] <- ofs
-              # Also add offset object for faster extraction
-              model[['offset_object']] <- new
-            } else {
-              # New offset
-              news <- sum( model[['offset_object']], new, na.rm = TRUE)
-              news <- terra::mask(news, x$background)
-              names(news) <- "spatial_offset"
-              model[['offset_object']] <- news
-              ofs <- terra::as.data.frame(news, xy = TRUE, na.rm = FALSE)
-              names(ofs)[which(names(ofs)=="layer")] <- "spatial_offset"
-              model[['offset']] <- ofs
-              rm(news)
-            }
-            rm(new)
+            model <- add_prediction_offset(model, out$get_data("prediction"), model$biodiversity[[id]]$family)
           } else if(method_integration == "prior"){
             # Use the previous model to define and set priors
             po <- get_priors(out, x$engine$name)
@@ -1609,7 +1536,7 @@ methods::setMethod(
           out <- out$set_data("fit_best",
                               overwrite_glm_coefficients(out$get_model(), outc)
           )
-          out <- out$set_data("prediction", outp)
+          if(!settings$get('inference_only')) out <- out$set_data("prediction", outp)
 
           try({rm(out_esm, outc, outp)}, silent = TRUE) # cleanup
         } else {
@@ -1678,30 +1605,7 @@ methods::setMethod(
               .internals[[id]] <- list(model = out, name = pred_name)
             }
           } else if(method_integration == "offset"){
-            # Adding the prediction as offset
-            new <- out$get_data("prediction")
-            # Back transforming offset to linear scale
-            new[] <- switch (model$biodiversity[[id]]$family,
-                             "binomial" = ilink(new[], link = "logit"),
-                             "poisson" = ilink(new[], link = "log")
-            )
-            if(is.Waiver(model$offset)){
-              ofs <- terra::as.data.frame(new, xy = TRUE, na.rm = FALSE)
-              names(ofs)[which(names(ofs)==names(new))] <- "spatial_offset"
-              model[['offset']] <- ofs
-              # Also add offset object for faster extraction
-              model[['offset_object']] <- new
-            } else {
-              # New offset
-              news <- sum( model[['offset_object']], new, na.rm = TRUE)
-              news <- terra::mask(news, x$background)
-              model[['offset_object']] <- news
-              ofs <- terra::as.data.frame(news, xy = TRUE, na.rm = FALSE)
-              names(ofs)[which(names(ofs)=="layer")] <- "spatial_offset"
-              model[['offset']] <- ofs
-              rm(news)
-            }
-            rm(new)
+            model <- add_prediction_offset(model, out$get_data("prediction"), model$biodiversity[[id]]$family)
           } else if(method_integration == "prior"){
             # Use the previous model to define and set priors
             po <- get_priors(out, x$engine$name)
@@ -1808,7 +1712,7 @@ methods::setMethod(
           out <- out$set_data("fit_best",
                               overwrite_glm_coefficients(out$get_model(), outc)
           )
-          out <- out$set_data("prediction", outp)
+          if(!settings$get('inference_only')) out <- out$set_data("prediction", outp)
 
           try({rm(out_esm, outc, outp)}, silent = TRUE) # cleanup
         }  else {
@@ -1878,30 +1782,7 @@ methods::setMethod(
               .internals[[id]] <- list(model = out, name = pred_name)
             }
           } else if(method_integration == "offset"){
-            # Adding the prediction as offset
-            new <- out$get_data("prediction")
-            # Back transforming offset to linear scale
-            new[] <- switch (model$biodiversity[[id]]$family,
-                             "binomial" = ilink(new[], link = "logit"),
-                             "poisson" = ilink(new[], link = "log")
-            )
-            if(is.Waiver(model$offset)){
-              ofs <- terra::as.data.frame(new, xy = TRUE, na.rm = FALSE)
-              names(ofs)[which(names(ofs)==names(new))] <- "spatial_offset"
-              model[['offset']] <- ofs
-              # Also add offset object for faster extraction
-              model[['offset_object']] <- new
-            } else {
-              # New offset
-              news <- sum( model[['offset_object']], new, na.rm = TRUE)
-              news <- terra::mask(news, x$background)
-              model[['offset_object']] <- news
-              ofs <- terra::as.data.frame(news, xy = TRUE, na.rm = FALSE)
-              names(ofs)[which(names(ofs)=="layer")] <- "spatial_offset"
-              model[['offset']] <- ofs
-              rm(news)
-            }
-            rm(new)
+            model <- add_prediction_offset(model, out$get_data("prediction"), model$biodiversity[[id]]$family)
           } else if(method_integration == "prior"){
             # Use the previous model to define and set priors
             po <- get_priors(out, x$engine$name)
@@ -2002,7 +1883,7 @@ methods::setMethod(
           out <- out$set_data("fit_best",
                        overwrite_glm_coefficients(out$get_model(), outc)
                        )
-          out <- out$set_data("prediction", outp)
+          if(!settings$get('inference_only')) out <- out$set_data("prediction", outp)
 
           try({rm(out_esm, outc, outp)}, silent = TRUE) # cleanup
         } else {
@@ -2069,30 +1950,7 @@ methods::setMethod(
               .internals[[id]] <- list(model = out, name = pred_name)
             }
           } else if(method_integration == "offset"){
-            # Adding the prediction as offset
-            new <- out$get_data("prediction")
-            # Back transforming offset to linear scale
-            new[] <- switch (model$biodiversity[[id]]$family,
-                             "binomial" = ilink(new[], link = "logit"),
-                             "poisson" = ilink(new[], link = "log")
-            )
-            if(is.Waiver(model$offset)){
-              ofs <- terra::as.data.frame(new, xy = TRUE, na.rm = FALSE)
-              names(ofs)[which(names(ofs)==names(new))] <- "spatial_offset"
-              model[['offset']] <- ofs
-              # Also add offset object for faster extraction
-              model[['offset_object']] <- new
-            } else {
-              # New offset
-              news <- sum( model[['offset_object']], new, na.rm = TRUE)
-              news <- terra::mask(news, x$background)
-              model[['offset_object']] <- news
-              ofs <- terra::as.data.frame(news, xy = TRUE, na.rm = FALSE)
-              names(ofs)[which(names(ofs)=="layer")] <- "spatial_offset"
-              model[['offset']] <- ofs
-              rm(news)
-            }
-            rm(new)
+            model <- add_prediction_offset(model, out$get_data("prediction"), model$biodiversity[[id]]$family)
           }
         } # End of multiple ides
       }

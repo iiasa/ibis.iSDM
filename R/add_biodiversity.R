@@ -18,8 +18,7 @@ NULL
 #' weights used in the modelling. Larger weights indicate higher weighting
 #' relative to any other datasets. By default set to \code{1} if only one
 #' dataset is added. A [`vector`] is also supported but must be of the same
-#' length as \code{"poipo"}.
-#' **Note: Weights are reformated to the inverse for models with area offsets (e.g. 5 is converted to 1/5).**
+#' length as \code{"poipo"}. Weights multiply each point's contribution to the likelihood.
 #' @param separate_intercept A [`logical`] value stating whether a separate
 #' intercept is to be added in shared likelihood models for engines
 #' [engine_inla], [engine_inlabru] and [engine_stan]. Otherwise ignored.
@@ -752,7 +751,7 @@ methods::setMethod(
       # Get id of name
       if(!missing(name)){
         n <- x$get_biodiversity_names()
-        if((name %in% n)) id <- names(n)[which(name %in% n)]
+        if((name %in% n)) id <- names(n)[n == name]
       }
       # If id is set
       if(!missing(id)){

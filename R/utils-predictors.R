@@ -129,7 +129,7 @@ predictor_transform <- function(env, option, windsor_props = c(.05,.95), pca.var
         # Calculate new
         nx2 <- terra::global(env, "range",na.rm = TRUE)
         # Get global minimum/maximum
-        nx <- cbind(min = apply(cbind(nx1,nx2), 1, min), max = apply(cbind(nx1,nx2), 1, max))
+        nx <- cbind(min = apply(cbind(nx1,nx2), 1, min), max = apply(cbind(nx1,nx2), 1, max)) |> t()
       } else {
         nx <- terra::global(env, "range",na.rm = TRUE) |> t()
       }
@@ -181,8 +181,10 @@ predictor_transform <- function(env, option, windsor_props = c(.05,.95), pca.var
       } else {
         perc <- terra::global(env, fun = function(z) terra::quantile(z, probs = seq(0,1, length.out = 11), na.rm = TRUE))
       }
-      perc <- unique(perc)
-      out <- terra::classify(env, t(perc), overwrite = TRUE) |> terra::as.int()
+      # classify takes one set of breaks, so loop over layers
+      out <- terra::rast(lapply(1:terra::nlyr(env), function(i)
+        terra::classify(env[[i]], rcl = unique(unlist(perc[i,])), include.lowest = TRUE, overwrite = TRUE)
+      )) |> terra::as.int()
       attr(out, "transform_params") <- perc
     } else {
       out <- lapply(env_list, function(x) {
@@ -191,10 +193,9 @@ predictor_transform <- function(env, option, windsor_props = c(.05,.95), pca.var
         } else {
           perc <- terra::global(x, fun = function(z) terra::quantile(z, probs = seq(0,1, length.out = 11), na.rm = TRUE))
         }
-        perc <- unique(perc)
         # For terra need to loop here as classify does not support multiple columns
         o <- terra::rast()
-        for(i in 1:nrow(perc)) o <- suppressWarnings( c(o, terra::classify(x[[i]], rcl = t(perc)[,i], overwrite = TRUE) |> terra::as.int() ))
+        for(i in 1:nrow(perc)) o <- suppressWarnings( c(o, terra::classify(x[[i]], rcl = unique(unlist(perc[i,])), include.lowest = TRUE, overwrite = TRUE) |> terra::as.int() ))
         return(o)
       })
     }
@@ -213,7 +214,8 @@ predictor_transform <- function(env, option, windsor_props = c(.05,.95), pca.var
       out
     }
     if(is.Raster(env)){
-      out <- win(env, windsor_props )
+      xq <- terra::global(env, fun = function(z) stats::quantile(z, probs = windsor_props, na.rm = TRUE))
+      out <- terra::clamp(env, lower = xq[,1], upper = xq[,2], values = TRUE)
     } else {
       out <- lapply(env_list, function(x) win(x, windsor_props))
     }
@@ -267,15 +269,13 @@ predictor_transform <- function(env, option, windsor_props = c(.05,.95), pca.var
                               msg = 'A predictor is either NA only or no valid values across all layers')
       env <- terra::mask(env, envMask, maskvalues = 0, overwrite = TRUE)
 
-      # Sample covariance from stack and fit PCA
-      covMat <- terra::layerCor(env, fun = "cov", na.rm = TRUE)
+      # Fit PCA
       pca <- terra::princomp(env) # Use Terra directly
 
       # Check how many components are requested:
       if(pca.var<1){
-        sums <- stats::loadings( summary(pca) )[]
-        props <- cumsum(colSums(sums^2) / nrow(sums)) # Cumulative explained variance
-        nComp <- length( which(props <= pca.var) )
+        props <- cumsum(pca$sdev^2) / sum(pca$sdev^2) # Cumulative explained variance
+        nComp <- min(sum(props < pca.var) + 1, length(props))
       }
       # Predict principle components
       out <- terra::predict(env, pca, index = 1:nComp)
@@ -1147,13 +1147,14 @@ makeBin <- function(v, n, nknots, cutoffs = NULL){
     cu <- terra::quantile(v[], probs = seq(0, 1, by = 1/(nknots*2)), na.rm = TRUE )
     cu <- cu[-which(duplicated(cu))] # Remove duplicated cuts
     if(length(cu)<=2) return( NULL )
-    if(length(cu) > nknots){
-      cu <- cu[(length(cu)-(nknots)):length(cu)]
+    if(length(cu) > nknots + 1){
+      # Keep nknots + 1 breaks spread over the range, including the first and last
+      cu <- cu[unique(round(seq(1, length(cu), length.out = nknots + 1)))]
     }
   }
   # Make cuts and explode
   out <- explode_factorized_raster(
-      terra::classify(v, cu, overwrite = TRUE)
+      terra::classify(v, cu, include.lowest = TRUE, overwrite = TRUE)
   )
 
   # Format threshold names
@@ -1646,7 +1647,7 @@ predictors_filter_abess <- function( env, observed, method, family, tune.type = 
                               tune.type = tune.type,
                               weight = weight,
                               lambda = lambda,
-                              always.include = keep,
+                              always.include = which(colnames(env) %in% keep), # abess wants column indices
                               nfolds = 100, # Increase from default 5
                               num.threads = 0
     )
@@ -1659,7 +1660,7 @@ predictors_filter_abess <- function( env, observed, method, family, tune.type = 
                                 lambda = lambda,
                                 tune.type = tune.type,
                                 weight = weight,
-                                always.include = keep,
+                                always.include = which(colnames(env) %in% keep),
                                 nfolds = 100, # Increase from default 5
                                 # Minimum support site of 10% of number of covariates
                                 support.size = ceiling(ncol(env) * 0.1),
@@ -1676,158 +1677,10 @@ predictors_filter_abess <- function( env, observed, method, family, tune.type = 
       warning("Abess was likely to rigours. Likely to low signal-to-noise ratio.")
       return(NULL)
     } else {
-      co
+      setdiff(colnames(env), c(co, keep)) # Variables to exclude
     }
   } else {
     return(NULL)
-  }
-  if(method == "zones"){
-    if(sum(ex$tothin) > 1){
-      o <- dplyr::filter(ex, tothin == 1) |>
-        dplyr::group_by(zone) |>
-        dplyr::slice_sample(n = totake[["lower"]])
-      if(nrow(o) > 0) sel <- c(sel, o$id)
-    }
-
-    if(anyDuplicated(sel)) sel <- unique(sel)
-    suppressWarnings(try({rm(o, ex)}))
-
-  } else if(method == "environmental"){
-    # Environmental clustering
-
-    if(!terra::compareGeom(background, env, stopOnError = FALSE)){
-      env <- alignRasters(env, background, method = "near", func = terra::modal, cl = FALSE)
-    }
-
-    # If there are any factors, explode
-    if(any(is.factor(env))){
-      env <- explode_factorized_raster(env)
-    }
-
-    # pick number of clusters automatically
-    if (is.null(centers)) centers <-  max(3, terra::nlyr(env) - 1)
-
-    # Get a matrix of all environmental data, also with coordinates
-    # However first normalize all data
-    stk <- terra::as.data.frame(
-      predictor_transform(env, option = "norm"),
-      xy = TRUE, cell = TRUE)
-
-    stk <- subset(stk, stats::complete.cases(stk))
-
-    # Cluster
-    E <- stats::kmeans(x = subset(stk, select = -cell),
-                       centers = centers, iter.max = 50)
-
-    stk$cluster <- E$cluster
-
-    # Now fill an empty raster and re-xtract
-    new <- emptyraster(env)
-    new[stk$cell] <- stk$cluster
-    names(new) <- "cluster"
-
-    # extract cell id and zones
-    ex <- cbind(id = 1:nrow(coords),
-                terra::extract(new, coords, cells = TRUE))
-
-    # remove NA points
-    ex <- subset(ex, stats::complete.cases(ex))
-
-    # count points per cluster
-    points_cluster <- dplyr::group_by(ex, cluster) |>
-      dplyr::summarise(sum = dplyr::n())
-
-    # count points per cluster
-    ex <- dplyr::left_join(x = ex, y = points_cluster, by = "cluster")
-
-    # Upper bound for thinning
-    totake["upper"] <- max(min(points_cluster$sum), remainpoints)
-
-    # Points to return
-    sel <- ex$id[which(ex$sum <= totake[["lower"]])]
-
-    # Now identify those to be thinned
-    ex$tothin <- ifelse(ex$sum > totake[["upper"]], 1, 0)
-    if(sum(ex$tothin) > 1){
-      o <- dplyr::filter(ex, tothin == 1) |>
-        dplyr::group_by(cluster) |>
-        dplyr::slice_sample(n = totake[["lower"]])
-      if(nrow(o) > 0) sel <- c(sel, o$id)
-    }
-
-    if(anyDuplicated(sel)) sel <- unique(sel)
-    suppressWarnings(try({rm(o, ex, E, stk, new)}))
-
-  } else if(method == "spatial"){
-    # Spatial thinning
-    cli::cli_abort("Not yet implemented!")
-  }
-
-  # else if (method == "intensity") {
-    # check_package("spatstat.geom")
-    # check_package("spatstat.explore")
-    #
-    # # convert data to ppp object
-    # bg_owin <- spatstat.geom::as.owin(terra::as.data.frame(background, xy = TRUE)[, c(1,2)])
-    # coords_ppp <- suppressWarnings(spatstat.geom::as.ppp(X = coords, W = bg_owin))
-    #
-    # # convert to raster
-    # lambda_xy <- spatstat.explore::density.ppp(coords_ppp) |>
-    #   terra::rast()
-    #
-    # # set CRS
-    # terra::crs(lambda_xy) <- terra::crs(background)
-    # names(lambda_xy) <- "lambda"
-    #
-    # # Now extract
-    # ex <- cbind(id = 1:nrow(coords),
-    #             terra::extract(ras, coords, cells = TRUE),
-    #             terra::extract(lambda_xy, coords))
-    #
-    # # remove NA points
-    # ex <- subset(ex, stats::complete.cases(ex))
-    #
-    # # Points to return
-    # sel <- ex$id[which(ex$sum <= totake[["lower"]])]
-    #
-    # # For those where we have more than the minimum, take at random the upper
-    # # limits of observations
-    # ex$oversampled <- ifelse(ex$sum > totake[["upper"]], 1, 0)
-    # if(sum(ex$oversampled) > 1){
-    #   # If there any oversampled
-    #   # Now sample at random up to the maximum amount.
-    #   o <- dplyr::filter(ex, oversampled == 1) |>
-    #     dplyr::group_by(cell) |>
-    #     # MH: Same as bias, above doesnt make sense grouped for cell
-    #     dplyr::slice_sample(n = totake[["lower"]], weight_by = lambda)
-    #   if(nrow(o) > 0) sel <- c(sel, o$id)
-    # }
-    #
-    # if(anyDuplicated(sel)) sel <- unique(sel)
-    # suppressWarnings(try({rm(o, ex, bg_owin, lambda_xy, coords_ppp)}))
-  # }
-
-  # check if any points were selected to thin
-  if (length(sel) == 0){
-    message("No points were selected during thinning.")
-    return(data)
-  }
-
-  # Return subsampled coordinates
-  out <- data[sel,]
-
-  if(nrow(out)==0) {
-    message("Thinning failed for some reason")
-    return(data)
-  } else {
-    if(verbose){
-      message(paste0(
-        "(", method, ")", " thinning completed! \n",
-        "Original number of records: ", nrow(data), "\n",
-        "Number of retained records: ", nrow(out))
-      )
-    }
-    return(out)
   }
 }
 

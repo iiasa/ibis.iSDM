@@ -488,14 +488,7 @@ methods::setMethod(
           msg = paste("Layer", text_red(layer), "not found in supplied objects!")
         )
         # Get projected suitability from all mods
-        # Use parallel loading if a parallel backend is registered
-        if(getOption("ibis.runparallel")){
-          ibis_future(cores = getOption("ibis.nthread"), strategy = getOption("ibis.futurestrategy"))
-          i <- NULL # suppress R CMD check note
-          data_list <- foreach::foreach(i = seq_along(mods)) %dopar% { mods[[i]]$get_data()[layer] }
-        } else {
-          data_list <- lapply(mods, function(x) x$get_data()[layer])
-        }
+        data_list <- lapply(mods, function(x) x$get_data()[layer])
         lmat <- do.call("c", data_list) |> as.data.frame()
         # Get dimensions
         lmat_dim <- stars::st_dimensions(mods[[1]]$get_data())

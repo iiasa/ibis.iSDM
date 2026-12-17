@@ -172,3 +172,57 @@ test_that('Test validations', {
   expect_true("f1" %in% test$metric)
 
 })
+
+# --- #
+# Known-answer checks for threshold and validation metrics
+test_that('kmeans threshold lies between the two clusters', {
+  r <- terra::rast(nrows = 10, ncols = 10, vals = c(rep(.2, 50), rep(.8, 50)))
+  tr <- threshold(r, method = "kmeans", return_threshold = TRUE)
+  expect_equal(unname(tr), 0.5)
+})
+
+test_that('Continuous validation: finite MAPE with absences and Boyce fallback', {
+  set.seed(7)
+  r <- terra::rast(nrows = 20, ncols = 20, xmin = 0, xmax = 20, ymin = 0, ymax = 20, vals = runif(400))
+  names(r) <- "pred"
+  pts <- terra::spatSample(r, size = 200, as.points = TRUE) |> sf::st_as_sf()
+  pts$observed <- rbinom(200, 1, pts$pred)
+  pts$pred <- NULL
+  val <- validate(r, method = "continuous", point = pts, point_column = "observed")
+  expect_true(is.finite(val$value[val$metric == "mape"]))
+
+  # Fallback Boyce index (modEvA not installed): presences sit on high predictions
+  local_mocked_bindings(installed.packages = function(...) matrix("none", dimnames = list(NULL, "Package")),
+                        .package = "utils")
+  val <- validate(r, method = "continuous", point = pts, point_column = "observed")
+  expect_gt(val$value[val$metric == "cont.boyce"], 0.5)
+})
+
+test_that('Model validation honours point_column and keeps other datasets', {
+  set.seed(3)
+  r <- terra::rast(nrows = 20, ncols = 20, xmin = 0, xmax = 20, ymin = 0, ymax = 20, vals = runif(400))
+  names(r) <- "mean"
+  tr <- terra::as.int(r > 0.5); names(tr) <- "threshold_mean"
+  attr(tr, "format") <- "binary"
+  mod <- ibis.iSDM:::DistributionModel$new(name = "test")
+  mod$id <- "test"
+  mod$settings <- ibis.iSDM:::Settings$new(); mod$settings$set("has_limits", FALSE)
+  mod$fits <- list(prediction = r, threshold_mean = tr)
+  pts <- terra::spatSample(r, size = 60, as.points = TRUE) |> sf::st_as_sf()
+  pts$mean <- NULL
+
+  # Presence-only data with a custom point column: pseudo-absences are added
+  pts$Observed <- 1
+  val <- suppressMessages( validate(mod, method = "discrete", point = pts, point_column = "Observed") )
+  expect_true("tss" %in% val$metric)
+
+  pts$Observed <- rbinom(60, 1, .5)
+  pts$name <- rep(c("A", "B"), 30)
+
+  # A failing dataset does not discard results of the others
+  local_mocked_bindings(.validatethreshold = function(df2, point_column, mod = NULL, name = NULL, ...){
+    if(name == "A") stop("fail") else data.frame(name = name)
+  })
+  val <- suppressMessages( validate(mod, method = "continuous", point = pts, point_column = "Observed") )
+  expect_equal(val$name, "B")
+})

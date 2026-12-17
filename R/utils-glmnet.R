@@ -126,6 +126,18 @@ default.regularization <- function(p, m){
        tmindev, apply(as.matrix(mm), 2, stats::sd) * classregularization)
 }
 
+#' Index of the best alpha of a cross-validated elastic net
+#'
+#' @param obj A \code{"cva.glmnet"} object.
+#' @returns The index into \code{obj$modlist} with the lowest upper cross-validated loss.
+#'
+#' @noRd
+#'
+#' @keywords internal
+best_alpha_index <- function(obj){
+  which.min( sapply(obj$modlist, function(z) min(z$cvup)) )
+}
+
 #' Determine best lambda
 #'
 #' @description For glmnet fits the variables are often overregularized. This
@@ -146,9 +158,7 @@ determine_lambda <- function(obj){
     inherits(obj, "cv.glmnet") || inherits(obj, "cva.glmnet")
   )
   if(inherits(obj, "cva.glmnet")){
-    # Get the lowest cross-validated loss per alpha
-    ind <- which.min( sapply(obj$modlist, function(z) min(z$cvup)) )
-    obj <- obj$modlist[[ind]]
+    obj <- obj$modlist[[best_alpha_index(obj)]]
 
     assertthat::assert_that(
       is.numeric(obj$lambda.1se),
@@ -190,9 +200,7 @@ tidy_glmnet_summary <- function(obj, exclude_intercept = exclude_intercept){
   lambda <- determine_lambda(obj)
 
   if(inherits(obj, "cva.glmnet")){
-    # Get best alpha
-    alpha <- sapply(obj$modlist, function(z) min(z$cvup))
-    ms <- stats::coef(obj, which = which.min(alpha),
+    ms <- stats::coef(obj, which = best_alpha_index(obj),
                       s = lambda) |>
       as.matrix() |> as.data.frame()
   } else {

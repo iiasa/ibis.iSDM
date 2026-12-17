@@ -87,8 +87,7 @@ built_formula_gdb <- function(model, id, x, settings){
     }
     # Convert to formula
     form <- to_formula(form)
-    # Add offset if specified
-    if(!is.Waiver(model$offset) ){ form <- stats::update.formula(form, paste0('~ . + offset(spatial_offset)') ) }
+    # Offsets are passed to mboost as numeric offset, not as formula term (mboost would fit it as a smooth)
     if( length( grep('Spatial',x$get_latent() ) ) > 0 ){
       # Update with spatial term
       form <- stats::update.formula(form, paste0(" ~ . + ",

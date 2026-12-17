@@ -715,3 +715,19 @@ compute_partial_dependence <- function(object, pred.var, pred.grid, train,
   names(out) <- c(pred.var, "yhat")
   return(out)
 }
+
+#' Link-scale offset of a trained model at the coordinates of new data
+#'
+#' @param model The model list of a trained [`DistributionModel`] (\code{fit$model}).
+#' @param newdata A [`data.frame`] with \code{"x"} and \code{"y"} columns.
+#' @returns A [`numeric`] vector with one value per row of \code{newdata};
+#' \code{0} everywhere if the model has no offset or outside of it.
+#' @keywords internal
+#' @noRd
+get_offset_at <- function(model, newdata){
+  if(is.Waiver(model$offset)) return(rep(0, nrow(newdata)))
+  assertthat::assert_that(all(c("x", "y") %in% names(newdata)))
+  ofs <- terra::extract(model$offset_object[[1]], as.matrix(newdata[, c("x", "y")]))[[1]]
+  ofs[!is.finite(ofs)] <- 0
+  ofs
+}

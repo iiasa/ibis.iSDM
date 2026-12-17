@@ -117,7 +117,7 @@ methods::setMethod(
     if(is.Raster(initial)){
       assertthat::assert_that(terra::nlyr(initial) == ncol(vital_rates),
                               msg = "Provided initial layer is not matching with the vital rates!")
-      assertthat::assert_that(all( names(initial) %in% colnames(vt)),
+      assertthat::assert_that(all( names(initial) %in% colnames(vital_rates)),
                               msg = "Initial population raster needs to have the
                               same columns as the vital rates!")
     }
@@ -189,50 +189,38 @@ methods::setMethod(
 
   # Get carrying capacity if set
   if(is.null(params$carrying_capacity)){
-    carrying_capacity <- NULL
-
     # Create a carrying capacity by getting assuming that the total carrying
     # capacity in terms of individuals is roughly a 1/10 of the grid size.
     # FIXME: This is very much arbitrary, but having such a value supports better
     # Calculation below
     # Each size of pixel
-    initial <- suit[[1]]
-    carrying_capacity <- round( (initial * raster::area(initial)*.1), 0)
-
+    carrying_capacity <- round( proj[[1]] * terra::cellSize(proj[[1]], unit = "km") * .1, 0)
   } else {
     carrying_capacity <- params$carrying_capacity
-    # Convert to raster for compatability
-    if(is.Raster(carrying_capacity)) carrying_capacity <- terra_to_raster(carrying_capacity)
   }
 
   if(is.null(params$population)){
-    # Get the first raster
-    initial <- suit[[1]]
-    population <- raster::stack(initial,initial,initial)
-    names(population) <- colnames(vt)
-
     # Derive initial population abundances by using stable state age
     # distributions multiplied by the carrying_capacity of the landscape, and then
     # draw from a multinomial distribution to return whole integers
     stable_states <- abs( eigen(vt)$vectors[,1] / sum(eigen(vt)$vectors[,1]))
-    popN <- raster::stack(replicate(ncol(vt), carrying_capacity)) * stable_states
-    idx <- which(!is.na(raster::getValues(popN[[1]])))
-    population <- raster::stack(
-      foreach::foreach(i = 1:raster::nlayers(popN)) %do% {
-        max_pop <- ceiling(raster::cellStats(popN[[i]], max, na.rm = T))
-        pop_values <- popN[[i]][idx]
-        popN[[i]][idx] <- stats::rbinom(prob = (pop_values/max_pop),
-                                 size = max_pop,
-                                 n = length(pop_values))
-        popN[[i]]
-      })
+    popN <- rep(carrying_capacity, ncol(vt)) * stable_states
+    idx <- which(!is.na(terra::values(popN[[1]])))
+    population <- terra::rast(lapply(1:terra::nlyr(popN), function(i){
+      max_pop <- ceiling(terra::global(popN[[i]], "max", na.rm = TRUE)[,1])
+      p <- popN[[i]]
+      p[idx] <- stats::rbinom(prob = p[idx][,1] / max_pop,
+                              size = max_pop,
+                              n = length(idx))
+      p
+    }))
     names(population) <- colnames(vt)
-
   } else {
     population <- params[["population"]]
-    # Convert to raster for compatability
-    if(is.Raster(population)) population <- terra_to_raster(population)
   }
+  # steps still works with raster objects
+  population <- terra_to_raster(population)
+  if(is.Raster(carrying_capacity)) carrying_capacity <- terra_to_raster(carrying_capacity)
 
   # Set suitability to NULL if it is not be used
   if(!params$include_suitability) suit <- NULL
@@ -269,13 +257,11 @@ methods::setMethod(
   }
 
   # Extract and reconvert to terra
-  new <- raster::stack(
-    sapply(1:terra::nlyr(proj),
-         function(i) steps::extract_spatial(sims, timestep = i,
-                                            landscape_object = "population"))
+  new <- terra::rast(
+    lapply(1:terra::nlyr(proj),
+         function(i) terra::rast(steps::extract_spatial(sims, timestep = i,
+                                                        landscape_object = "population")))
   )
-  # Convert to terra
-  new <- terra::rast(new)
   terra::time(new) <- terra::time(proj)
   names(new) <- gsub("suitability", "population", names(proj))
 

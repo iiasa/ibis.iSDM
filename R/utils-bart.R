@@ -114,7 +114,7 @@ predict_bart <- function(obj, newdata, params, of = NULL, w = NULL, run_future =
     is.list(obj),
     is.matrix(newdata) || is.data.frame(newdata) || inherits(newdata, "SpatialPixelsDataFrame"),
     is.list(params),
-    is.null(of),
+    is.null(of) || is.numeric(of),
     is.null(w) || is.numeric(w),
     is.logical(run_future),
     is.null(N) || is.numeric(N)

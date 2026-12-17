@@ -679,8 +679,8 @@ DistributionModel <- R6::R6Class(
       if(!is.Waiver(self$model$offset)) return( TRUE )
       # Also check whether offset is somehow in the equation
       fit <- self$model$biodiversity[[1]]$equation
-      ind <- attr(stats::terms.formula(fit$get_equation()), "offset")
-      if(!is.null(ind)) return( TRUE )
+      ind <- attr(stats::terms.formula(fit), "offset")
+      return( !is.null(ind) )
     },
 
     #' @description

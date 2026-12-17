@@ -59,9 +59,7 @@ built_formula_breg <- function(model, obj, vars){
     )
   }
 
-  # Add offset here if found. Generally breg does not support offsets, but
-  # This helper function is used by other engines as well as generic
-  if(!is.Waiver(model$offset) ){ form <- stats::update.formula(form, paste0('~ . + offset(spatial_offset)') ) }
+  # No offset term: engine_breg multiplies the offset into the Poisson exposure
 
   return(form)
 }

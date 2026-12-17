@@ -57,7 +57,6 @@ engine_stan <- function(x,
     attachNamespace("rstan")
     requireNamespace('rstan')
   }
-  stan_check_cmd(install = TRUE)
   check_package("cmdstanr")
   assertthat::assert_that(cmdstanr::cmdstan_version() > "2.26.0")
 
@@ -82,7 +81,7 @@ engine_stan <- function(x,
 
   if(!is.Waiver(x$engine)) myLog('[Setup]', 'yellow', 'Replacing currently selected engine.')
 
-  eg <- Engine
+  eg <- R6::R6Class(inherit = Engine, parent_env = Engine$parent_env, lock_objects = FALSE) # Subclass so methods set below do not leak into other engines
 
   eg$set("public", "set_control", function(chains = 4,
                                            iter = 2000,
@@ -167,7 +166,7 @@ engine_stan <- function(x,
     settings$set('end.time', Sys.time())
     settings$set('stan_components', model$stan$components)
 
-    obj <- DistributionModel
+    obj <- R6::R6Class(inherit = DistributionModel, parent_env = DistributionModel$parent_env, lock_objects = FALSE) # Subclass so methods set below do not leak into other models
 
     obj$set("public", "project", function(newdata, offset = NULL,
                                           type = NULL, layer = "mean",

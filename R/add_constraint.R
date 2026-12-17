@@ -578,7 +578,7 @@ methods::setMethod(
         !is.null(resistance), msg = "Set a hard barrier via the resistance parameter."
       )
       # Check that resistance layer is a binary mask
-      assertthat::assert_that(length(unique(resistance))<=2,
+      assertthat::assert_that(length(unique(resistance)[,1])<=2,
                               terra::global(resistance,'max', na.rm = TRUE)>0,
                               msg = "Resistance layer should be a binary mark with values 0/1.")
       co[['connectivity']] <- list(method = method,
@@ -1081,13 +1081,10 @@ methods::setMethod(
         layer <- layer[[1]]
       }
       assertthat::assert_that(
-        length( unique( layer )) <= 2
+        length( unique( layer )[,1] ) <= 2
       )
-      # If length of values is greater than 1, remove everything else by setting
-      # it to NA
-      if( length( unique( layer )) > 1 ){
-        layer[layer < 1] <- NA
-      }
+      # Remove everything outside the boundary by setting it to NA
+      layer[layer < 1] <- NA
       co[[method]] <- list(method = method,
                            params = c("layer" = layer))
     }

@@ -710,14 +710,9 @@ summarise_change <- function(scenario){
   times_length <- round(as.numeric(difftime(times[length(times)], times[1], units = "weeks"))/52.25,0)
   rm(ss)
 
-  # Calculate the area and  units
-  ar <- sf::st_area(scenario)
-  ar_unit <- units::deparse_unit(ar$area)
-  if(ar_unit == "m2"){
-    ar_unit <- "ha"
-    mult <- 0.0001
-  } else { mult <- 1}
-  ar <- terra::rast(ar) # or sds if that one fails
+  # Areas below come from terra::cellSize(unit = "km"), i.e. km2, which are reported in ha
+  ar_unit <- "ha"
+  mult <- 100
 
   # --- #
   val <- c("Current range", "Future range", "Unsuitable",
@@ -742,7 +737,7 @@ summarise_change <- function(scenario){
   change$value[7] <- change$value[4] / change$value[1] * 100
   change$value[8] <- change$value[5] / change$value[1] * 100
   change$value[9] <- change$value[2] - change$value[1]
-  change$value[10] <- change$value[9] / sum(c(change$value[3], change$value[4])) * 100
+  change$value[10] <- change$value[9] / change$value[1] * 100
 
   # Sorensen similarity index
   change$value[11] <- 2 * terra::global(rr == 3, "sum", na.rm = TRUE)[,1] / (terra::global(current, "sum", na.rm = TRUE)[,1] + terra::global(future, "sum", na.rm = TRUE)[,1])

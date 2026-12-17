@@ -883,11 +883,11 @@ methods::setMethod(
             msg = "Model transformation does not match provided option"
           )
           state <- model$predictors_object$get_transformed_params()
-          if(!all(is.null(state))){
+          if(is.null(state)){
             cli::cli_alert_warning("State variable of transformation not found?")
           } else {
             # Subset again to be sure
-            state <- state[,which(colnames(state) %in% names(env))]
+            state <- state[,which(colnames(state) %in% names(env)), drop = FALSE]
             assertthat::assert_that(
               all(names(state) %in% names(env)),
               all(names(env) %in% colnames(state)),
