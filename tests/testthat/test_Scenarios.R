@@ -1,4 +1,53 @@
-# Test scenario creation and constraints
+# Tests for scenarios, projections and constraints.
+# The stars predictors and the fitted model are created once per file run and
+# shared by the tests below; tests must not modify them in place.
+.sc_cache <- new.env(parent = emptyenv())
+
+# Present and future predictors (every 10th of 86 time steps)
+scenario_test_data <- function(){
+  if(is.null(.sc_cache$data)){
+    ll <- list.files(system.file('extdata/predictors_presfuture/', package = 'ibis.iSDM', mustWork = TRUE),
+                     full.names = TRUE)
+    suppressWarnings(
+      pred_future <- stars::read_stars(ll) |> dplyr::slice('Time', seq(1, 86, by = 10))
+    )
+    sf::st_crs(pred_future) <- sf::st_crs(4326)
+    pred_current <- stars_to_raster(pred_future, 1)[[1]]
+    names(pred_current) <- names(pred_future)
+    .sc_cache$data <- list(
+      background = terra::rast(system.file('extdata/europegrid_50km.tif', package='ibis.iSDM',mustWork = TRUE)),
+      virtual_points = sf::st_read(system.file('extdata/input_data.gpkg', package='ibis.iSDM',mustWork = TRUE),'points',quiet = TRUE),
+      virtual_range = sf::st_read(system.file('extdata/input_data.gpkg', package='ibis.iSDM',mustWork = TRUE),'range',quiet = TRUE),
+      pred_future = pred_future, pred_current = pred_current,
+      pf4 = dplyr::slice(pred_future, 'Time', 1:4), # Fewer steps for speed
+      times = stars::st_get_dimension_values(pred_future, 3)
+    )
+  }
+  .sc_cache$data
+}
+
+# Presence/pseudo-absence GLM on the current predictors with a threshold
+scenario_test_fit <- function(){
+  if(is.null(.sc_cache$fit)){
+    d <- scenario_test_data()
+    op <- options("ibis.setupmessages" = FALSE, "ibis.seed" = 1234)
+    on.exit(options(op), add = TRUE)
+    set.seed(1234)
+    ab <- pseudoabs_settings(nrpoints = 1000, min_ratio = 1, method = "random")
+    pa <- add_pseudoabsence(d$virtual_points, field_occurrence = 'Observed', template = d$background, settings = ab)
+    .sc_cache$fit <- distribution(d$background) |>
+      add_biodiversity_poipa(pa, field_occurrence = 'Observed', name = 'Virtual points') |>
+      add_predictors(d$pred_current, transform = 'scale') |>
+      engine_glm() |>
+      train("test", inference_only = FALSE, verbose = FALSE) |>
+      threshold(method = "perc", value = .3)
+  }
+  .sc_cache$fit
+}
+
+# Sum of projected suitability per time step
+.suit_sums <- function(mod) apply(mod$get_data()[['suitability']], 3, sum, na.rm = TRUE)
+
 test_that('Testing data prep functions for spatial-temporal data in stars', {
 
   skip_if_not_installed('geosphere')
@@ -10,17 +59,7 @@ test_that('Testing data prep functions for spatial-temporal data in stars', {
 
   options("ibis.setupmessages" = FALSE) # Be less chatty
 
-  # Load some stars rasters
-  ll <- list.files(system.file('extdata/predictors_presfuture/',
-                               package = 'ibis.iSDM',
-                               mustWork = TRUE),full.names = TRUE)
-
-  # Load the same files future ones
-  suppressWarnings(
-    pred_future <- stars::read_stars(ll) |> dplyr::slice('Time', seq(1, 86, by = 10))
-  )
-  sf::st_crs(pred_future) <- sf::st_crs(4326)
-
+  pred_future <- scenario_test_data()$pred_future
   expect_true(is.stars(pred_future))
 
   # Do some aggregations
@@ -149,33 +188,13 @@ test_that('Scenarios and constraints', {
   suppressWarnings( requireNamespace('cubelyr', quietly = TRUE) )
 
   options("ibis.setupmessages" = FALSE) # Be less chatty
-  options("ibis.seed" = 1234)
-  set.seed(1234)
 
-  # Load data
-  # Background Raster
-  background <- terra::rast(system.file('extdata/europegrid_50km.tif', package='ibis.iSDM',mustWork = TRUE))
-  # Get test species
-  virtual_points <- sf::st_read(system.file('extdata/input_data.gpkg', package='ibis.iSDM',mustWork = TRUE),'points',quiet = TRUE)
-  virtual_range <- sf::st_read(system.file('extdata/input_data.gpkg', package='ibis.iSDM',mustWork = TRUE),'range',quiet = TRUE)
-
-  # Convert points to pseudo-absence
-  ab <- pseudoabs_settings(nrpoints = 1000, min_ratio = 1, method = "random")
-  virtual_points <- add_pseudoabsence(virtual_points, field_occurrence = 'Observed', template = background, settings = ab)
-
-  # Load present and future predictors
-  ll <- list.files(system.file('extdata/predictors_presfuture/',package = 'ibis.iSDM',mustWork = TRUE),full.names = T)
-
-  # Load the same files future ones
-  suppressWarnings(
-    pred_future <- stars::read_stars(ll) |> stars:::slice.stars('Time', seq(1, 86, by = 10))
-  )
-  sf::st_crs(pred_future) <- sf::st_crs(4326)
-
+  # Present and future predictors (pred_current is the first time step)
+  d <- scenario_test_data()
+  virtual_range <- d$virtual_range
+  pred_future <- d$pred_future
+  pred_current <- d$pred_current
   expect_true(is.stars(pred_future))
-
-  pred_current <- stars_to_raster(pred_future, 1)[[1]]
-  names(pred_current) <- names(pred_future)
 
   # Also test the reverse
   test <- raster_to_stars(pred_current)
@@ -189,13 +208,8 @@ test_that('Scenarios and constraints', {
   names(pred_future) <- names(pred_current) # Ensure that the names are identical, which is necessary for the projections
 
   # --------------- #
-  # Fit a model and add a threshold to it
-  fit <- distribution(background) |>
-    add_biodiversity_poipa(virtual_points, field_occurrence = 'Observed', name = 'Virtual points') |>
-    add_predictors(pred_current,transform = 'scale') |>
-    engine_glm() |>
-    train("test", inference_only = FALSE, verbose = FALSE) |>
-    threshold(method = "perc", value = .3)
+  # Fitted GLM with a threshold (shared with the tests below)
+  fit <- scenario_test_fit()
 
   # Expect summary
   expect_s3_class(summary(fit), "data.frame")
@@ -247,7 +261,7 @@ test_that('Scenarios and constraints', {
   expect_length(x$get_predictor_names(), 0) # Properly inherited?
 
   # Try and add current raster Layers for the projection
-  obj <- pred_current
+  obj <- terra::deepcopy(pred_current) # set.crs() works in place; keep the shared data unchanged
   # Set some Z values and correct projection
   terra::time(obj) <- rep(as.Date("2015-01-01"), terra::nlyr(obj))
   terra::set.crs(obj, terra::crs( "+proj=longlat +datum=WGS84") )
@@ -331,12 +345,9 @@ test_that('Scenarios and constraints', {
 
   # ----------- #
   # Finally add the various constraints
+  # (The unconstrained projection and its summary_beforeafter() are checked above)
   mod <- sc |> add_predictors(pred_future) |> threshold()
   expect_invisible(mod$verify())
-
-  # Check summary
-  mod0 <- mod |> project()
-  expect_s3_class(mod0$summary_beforeafter(), 'data.frame')
 
   # Boundary constraint
   mod1 <- mod |> add_constraint_boundary(virtual_range) |> project()
@@ -381,14 +392,168 @@ test_that('Scenarios and constraints', {
   )
   expect_equal(names(mod4$get_constraints()), "threshold")
 
-  # --- #
-  # Check that stabilization works
-  mods <- mod |> project(stabilize = TRUE)
-  expect_invisible(mods$verify())
+  # Stabilization is tested in 'project(stabilize = TRUE) ...' below
 
   # --- #
   # Run ensemble calculations
   expect_no_error( ens <- ensemble(mod3, mod4, method = "mean", layer = "suitability") )
   expect_s3_class(ens, "stars")
 
+})
+
+# ---- #
+# Regression tests for scenario projections and constraints
+scenario_test_setup <- function() c(scenario_test_data(), list(fit = scenario_test_fit()))
+
+test_that("summarise_change reports km2 cell areas as ha and percent change relative to current range", {
+  skip_if_not_installed('geosphere')
+  r <- terra::rast(nrows = 10, ncols = 10, xmin = 4e6, xmax = 4.1e6, ymin = 3e6, ymax = 3.1e6, crs = "EPSG:3035")
+  cur <- terra::init(r, 0); cur[1:25] <- 1
+  fut <- terra::init(r, 0); fut[11:40] <- 1
+  s <- c(cur, fut)
+  terra::time(s) <- as.Date(c("2020-01-01", "2050-01-01"))
+  st <- stars::st_as_stars(s); names(st) <- "threshold"
+  out <- suppressWarnings( summarise_change(st) )
+  val <- stats::setNames(out$value, out$category)
+  # 10 x 10 km cells = 100 km2 = 1e4 ha
+  expect_equal(val[["Current range"]], 25 * 1e4, tolerance = 1e-3)
+  expect_equal(val[["Future range"]], 30 * 1e4, tolerance = 1e-3)
+  expect_equal(out$unit[out$category == "Current range"], "ha")
+  expect_equal(val[["Percent change"]], 20, tolerance = 1e-3)
+})
+
+test_that("project() picks the time-series zone and resistance layer of each step", {
+  skip_on_cran()
+  skip_if_not_installed('cubelyr')
+  s <- scenario_test_setup()
+  sc <- scenario(s$fit, copy_model = TRUE) |> add_predictors(s$pf4)
+  times <- s$times[1:4]
+  odd <- seq_along(times) %% 2 == 1
+  tmpl <- s$pred_current[[1]]
+
+  # Zone: odd steps allowed everywhere, even steps nowhere
+  zone <- terra::rast(lapply(odd, function(o) terra::init(tmpl, ifelse(o, 1, NA_real_))))
+  terra::time(zone) <- times
+  mod <- sc |> add_constraint_boundary(zone, method = "zone") |> project()
+  sums <- .suit_sums(mod)
+  expect_true(all(sums[odd] > 0))
+  expect_true(all(sums[!odd] == 0))
+
+  # Resistance: 1 (full resistance) on even steps removes all suitability
+  res <- terra::rast(lapply(odd, function(o) terra::init(tmpl, ifelse(o, 0, 1))))
+  terra::time(res) <- times
+  mod <- sc |> add_constraint_connectivity(method = "resistance", resistance = res) |> project()
+  sums <- .suit_sums(mod)
+  expect_true(all(sums[odd] > 0))
+  expect_true(all(sums[!odd] == 0))
+})
+
+test_that("boundary, zone and hardbarrier constraints treat 0/1 rasters as binary masks", {
+  skip_on_cran()
+  skip_if_not_installed('cubelyr')
+  s <- scenario_test_setup()
+  sc <- scenario(s$fit, copy_model = TRUE) |> add_predictors(s$pf4)
+  # 1 west of 10 degrees East, 0 elsewhere
+  bd <- (terra::init(s$pred_current[[1]], "x") < 10) * 1
+
+  x <- sc |> add_constraint_boundary(bd)
+  layer <- x$get_constraints()$boundary$params$layer
+  expect_true(all(is.na(terra::values(layer)[terra::values(bd) == 0])))
+
+  for(m in list(x, sc |> add_constraint_boundary(bd, method = "zone"))){
+    df <- as.data.frame(project(m)$get_data()['suitability'])
+    inside <- df$x < 10
+    expect_true(all(df$suitability[!inside] == 0, na.rm = TRUE))
+    expect_gt(sum(df$suitability[inside], na.rm = TRUE), 0)
+  }
+
+  # Hard barriers must be binary
+  expect_error(sc |> add_constraint_connectivity(method = "hardbarrier", resistance = s$pred_current$bio01))
+})
+
+test_that("add_constraint_MigClim works with default arguments", {
+  skip_on_cran()
+  skip_if_not_installed("MigClim")
+  s <- scenario_test_setup()
+  sc <- scenario(s$fit, copy_model = TRUE) |> add_predictors(s$pred_future)
+  expect_no_error(x <- add_constraint_MigClim(sc))
+  expect_equal(x$get_constraints()$dispersal$method, "MigClim")
+})
+
+test_that("simulate_population_steps runs with and without initial population", {
+  skip_on_cran()
+  skip_if_not_installed("steps")
+  skip_if_not_installed("raster")
+  s <- scenario_test_setup()
+  sc <- scenario(s$fit, copy_model = TRUE) |> add_predictors(s$pf4)
+  vr <- matrix(c(0.0, 0.5, 0.75,
+                 0.5, 0.2, 0.0,
+                 0.0, 0.5, 0.9), nrow = 3, ncol = 3, byrow = TRUE)
+  colnames(vr) <- rownames(vr) <- c('juvenile', 'subadult', 'adult')
+  init <- terra::mask(rep(terra::init(s$pred_current[[1]], 10), 3), s$pred_current[[1]])
+  names(init) <- colnames(vr)
+
+  expect_no_error(x <- sc |> simulate_population_steps(vital_rates = vr, initial = init))
+  suppressWarnings( mod <- project(x) )
+  expect_true("population" %in% names(mod$get_data()))
+
+  suppressWarnings( mod <- sc |> simulate_population_steps(vital_rates = vr) |> project() )
+  expect_true("population" %in% names(mod$get_data()))
+})
+
+test_that("project() projects each time slice of the scenario predictors", {
+  skip_on_cran()
+  skip_if_not_installed('cubelyr')
+  s <- scenario_test_setup()
+  sc <- scenario(s$fit, copy_model = TRUE) |> add_predictors(s$pf4)
+  mod <- sc |> project()
+  suit <- mod$get_data()[['suitability']]
+  expect_equal(unname(dim(suit)[3]), 4)
+  expect_equal(as.Date(stars::st_get_dimension_values(mod$get_data(), 3)), s$times[1:4])
+
+  preds <- sc$get_predictors()$get_data()
+  for(k in c(1, 4)){
+    env <- stars_to_raster(preds, k)[[1]]
+    ref <- project(s$fit, env = env)
+    ref <- terra::as.data.frame(ref, xy = TRUE, na.rm = TRUE)
+    got <- as.data.frame(mod$get_data()['suitability'][,,,k])
+    got <- merge(ref, got, by = c("x", "y"))
+    expect_equal(nrow(got), nrow(ref))
+    expect_equal(got$suitability, got[[3]], tolerance = 1e-6)
+  }
+  expect_false(isTRUE(all.equal(suit[,,1], suit[,,4])))
+})
+
+test_that("project(stabilize = TRUE) keeps short series and thresholds the smoothed suitability", {
+  skip_on_cran()
+  skip_if_not_installed('cubelyr')
+  s <- scenario_test_setup()
+  sc <- scenario(s$fit, copy_model = TRUE)
+
+  # Fewer than 8 steps: loess cannot be fitted, so values stay as projected
+  sc4 <- sc |> add_predictors(s$pf4) |> threshold()
+  ref <- project(sc4)$get_data()[['suitability']]
+  got <- project(sc4, stabilize = TRUE)$get_data()[['suitability']]
+  expect_false(all(is.na(got)))
+  expect_equal(got, ref)
+
+  # Enough steps: thresholds are recalculated on the smoothed suitability
+  mod <- sc |> add_predictors(s$pred_future) |> threshold() |> project(stabilize = TRUE)
+  expect_invisible(mod$verify())
+  su <- mod$get_data()[['suitability']]
+  th <- mod$get_data()[['threshold']]
+  ok <- !is.na(su) & !is.na(th)
+  expect_true(any(ok))
+  expect_true(all(th[ok] == (su[ok] >= s$fit$get_thresholdvalue())))
+})
+
+test_that("scenario predictors reuse the training state subset to the supplied variables", {
+  skip_on_cran()
+  s <- scenario_test_setup()
+  sc <- scenario(s$fit, copy_model = TRUE)
+  # The saved state covers all 9 variables, the scenario supplies 2
+  expect_no_error(
+    suppressWarnings( x <- sc |> add_predictors(s$pred_future[1:2], transform = "scale") )
+  )
+  expect_equal(x$get_predictor_names(), names(s$pred_future)[1:2])
 })

@@ -333,3 +333,90 @@ test_that('Test data preparation convenience functions', {
 
 })
 
+
+test_that('.onLoad does not consume the RNG or overwrite user options', {
+  op <- options()
+  on.exit(options(op), add = TRUE)
+  ibis <- grep("^ibis\\.", names(op), value = TRUE)
+  options(stats::setNames(vector("list", length(ibis)), ibis)) # Unset all ibis options
+  options(ibis.nthread = 3)
+
+  set.seed(1); a <- runif(1)
+  set.seed(1); ibis.iSDM:::.onLoad(NULL, "ibis.iSDM"); b <- runif(1)
+  expect_identical(a, b)
+  expect_equal(getOption("ibis.nthread"), 3)
+  expect_true(is.numeric(getOption("ibis.seed")))
+  expect_true(getOption("ibis.setupmessages"))
+})
+
+# Known-answer tests for predictor transformations, derivates, filters and alignment
+a <- terra::rast(nrows = 10, ncols = 10, vals = 1:100)
+b <- a * 10
+s <- c(a, b); names(s) <- c("a", "b")
+
+test_that("norm with state is applied per layer", {
+  state <- rbind(min = c(a = 0, b = 0), max = c(a = 200, b = 2000))
+  o <- predictor_transform(s, option = "norm", state = state)
+  expect_equal(terra::global(o, "min")[,1], c(0.005, 0.005))
+  expect_equal(terra::global(o, "max")[,1], c(0.5, 0.5))
+})
+
+test_that("percentile is computed per layer without NA at the minimum", {
+  o <- predictor_transform(s, option = "percentile")
+  expect_equal(terra::nlyr(o), 2)
+  expect_false(anyNA(terra::values(o)))
+  expect_equal(as.vector(terra::values(o[[1]])), as.vector(terra::values(o[[2]])))
+  expect_equal(as.vector(terra::values(o[[1]])),
+               as.vector(terra::values(predictor_transform(a, option = "percentile"))))
+  expect_no_error(predictor_transform(c(s, a * 2, a * 3), option = "percentile"))
+})
+
+test_that("windsor uses per-layer quantiles", {
+  o <- predictor_transform(s, option = "windsor")
+  expect_equal(terra::global(o, "min")[,1], c(5.95, 59.5))
+  expect_equal(terra::global(o, "max")[,1], c(95.05, 950.5))
+})
+
+test_that("pca.var selects components from explained variance", {
+  set.seed(42)
+  x <- rnorm(100)
+  p <- c(terra::rast(nrows = 10, ncols = 10, vals = 10 * x + rnorm(100, sd = .1)),
+         terra::rast(nrows = 10, ncols = 10, vals = 10 * x + rnorm(100, sd = .1)),
+         terra::rast(nrows = 10, ncols = 10, vals = 10 * x + rnorm(100, sd = .1)))
+  names(p) <- c("p1", "p2", "p3")
+  o <- predictor_transform(p, option = "pca", pca.var = 0.8)
+  expect_equal(terra::nlyr(o), 1)
+})
+
+test_that("bin derivate has no NA at the minimum and keeps the lowest bin", {
+  o <- ibis.iSDM:::makeBin(a, n = "a", nknots = 4)
+  expect_false(anyNA(terra::values(o)))
+  expect_true(all(terra::values(sum(o)) == 1))
+  # Duplicated quantiles (many zeros) must still cover the zeros
+  v <- terra::rast(nrows = 10, ncols = 10, vals = c(rep(0, 30), 1:70))
+  o <- ibis.iSDM:::makeBin(v, n = "v", nknots = 4)
+  expect_false(anyNA(terra::values(o)))
+  expect_true(all(terra::values(sum(o)) == 1))
+})
+
+test_that("abess filter returns the irrelevant predictors to exclude", {
+  skip_if_not_installed("abess")
+  set.seed(1)
+  df <- as.data.frame(matrix(rnorm(300 * 7), ncol = 7)); names(df) <- paste0("x", 1:7)
+  y <- 2 * df$x1 + 1.5 * df$x2 - df$x3 + rnorm(300, sd = .5)
+  co <- ibis.iSDM:::predictors_filter_abess(df, observed = y, method = "abess",
+                                            family = "gaussian", tune.type = "gic")
+  expect_setequal(co, c("x4", "x5", "x6", "x7"))
+  co <- ibis.iSDM:::predictors_filter_abess(df, observed = y, method = "abess",
+                                            family = "gaussian", tune.type = "gic", keep = "x5")
+  expect_setequal(co, c("x4", "x6", "x7"))
+})
+
+test_that("alignRasters returns rasters on the template grid", {
+  template <- terra::rast(nrows = 10, ncols = 10, xmin = 0, xmax = 10, ymin = 0, ymax = 10, vals = 1)
+  fine2 <- terra::rast(nrows = 20, ncols = 20, xmin = 0, xmax = 10, ymin = 0, ymax = 10, vals = runif(400))
+  fine15 <- terra::rast(nrows = 15, ncols = 15, xmin = 0, xmax = 10, ymin = 0, ymax = 10, vals = runif(225))
+  expect_true(terra::compareGeom(alignRasters(fine2, template, cl = FALSE), template, stopOnError = FALSE))
+  expect_true(terra::compareGeom(alignRasters(fine15, template, cl = FALSE), template, stopOnError = FALSE))
+  expect_true(terra::compareGeom(alignRasters(fine15, template, method = "ngb", cl = FALSE), template, stopOnError = FALSE))
+})

@@ -181,3 +181,13 @@ test_that('Setting up a distribution model',{
   expect_equal( y$get_engine(), "<STAN>")
 
 })
+
+test_that('rm_biodiversity removes the dataset with the given name', {
+  options(ibis.setupmessages = FALSE)
+  d <- ibis_test_data()
+  x <- distribution(d$background) |>
+    add_biodiversity_poipo(d$virtual_points, field_occurrence = 'Observed', name = 'A') |>
+    add_biodiversity_poipo(d$virtual_points, field_occurrence = 'Observed', name = 'B')
+  y <- rm_biodiversity(x, name = "B")
+  expect_equal(unlist(y$get_biodiversity_names(), use.names = FALSE), "A")
+})

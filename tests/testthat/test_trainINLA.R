@@ -84,3 +84,20 @@ test_that('Train a distribution model with INLA', {
   expect_true("plot" %in% names(mod))
   expect_true("summary" %in% names(mod))
 })
+
+test_that("INLA builds a mesh without mesh parameters and gives intensities per cell", {
+  skip_on_cran()
+  skip_if_not_installed("INLA")
+  skip_if_not_installed("inlabru")
+  d <- engine_test_data()
+
+  # The rgeos based mesh area and the automatic cmdstanr install are gone
+  ns <- asNamespace("ibis.iSDM")
+  expect_false(exists("mesh_area", envir = ns, inherits = FALSE))
+  expect_false(exists("stan_check_cmd", envir = ns, inherits = FALSE))
+
+  # No max.edge / cutoff given: create_mesh has to infer them from the points
+  mod <- fit_engine(d, function(x) engine_inla(x))
+  expect_s4_class(mod$get_data("prediction"), "SpatRaster")
+  expect_sum_near_records(mod, d, factor = 5)
+})

@@ -25,7 +25,7 @@ test_that('Train a distribution model with XGboost', {
   x <- distribution(background) |>
     add_biodiversity_poipo(virtual_points, field_occurrence = 'Observed', name = 'Virtual points') |>
     add_predictors(predictors, transform = 'none',derivates = 'none') |>
-    engine_xgboost(iter = 2000)
+    engine_xgboost(iter = 200)
 
   # Make a check
   expect_no_error( check(x) )
@@ -51,7 +51,7 @@ test_that('Train a distribution model with XGboost', {
   # Train again
   expect_no_error(
     suppressWarnings(
-      mod2 <- train(x, "test", inference_only = FALSE, only_linear = TRUE,
+      mod_factor <- train(x, "test", inference_only = FALSE, only_linear = TRUE,
                    varsel = "none", verbose = FALSE)
     )
   )
@@ -121,9 +121,8 @@ test_that('Train a distribution model with XGboost', {
   expect_no_error(ex <- ensemble_partial(mod,mod, x.var = "CLC3_312_mean_50km"))
   expect_s3_class(ex, 'data.frame')
 
-  # Do ensemble spartials work
-  mod2 <- x |> train(only_linear = TRUE)
-  expect_no_error(ex <- ensemble_spartial(mod,mod2, x.var = "CLC3_312_mean_50km"))
+  # Do ensemble spartials work (with the model that has a factor predictor)
+  expect_no_error(ex <- ensemble_spartial(mod, mod_factor, x.var = "CLC3_312_mean_50km"))
   expect_true(is.Raster(ex))
 
   # Get layer
@@ -208,12 +207,11 @@ test_that('Train a distribution model with Breg', {
   expect_s3_class(ex, 'data.frame')
 
   # Do ensemble spartials work
-  mod2 <- x |> train(only_linear = TRUE,verbose = FALSE)
-  expect_no_error(ex <- ensemble_spartial(mod,mod2, x.var = "CLC3_312_mean_50km"))
+  expect_no_error(ex <- ensemble_spartial(mod, mod, x.var = "CLC3_312_mean_50km"))
   expect_true(is.Raster(ex))
 
-  # Does limiting raster work?
-  suppressMessages( expect_s4_class(limiting(mod, plot = FALSE), "SpatRaster") )
+  # limiting() runs spartial() once per predictor (~30 s with BREG); it is engine
+  # independent and tested with the GDB and glmnet engines below
 
   # Get layer
   expect_s4_class(mod |> get_data(), "SpatRaster")
@@ -299,9 +297,8 @@ test_that('Train a distribution model with GDB', {
   expect_no_error(ex <- ensemble_partial(mod,mod, x.var = "CLC3_312_mean_50km"))
   expect_s3_class(ex, 'data.frame')
 
-  # Do ensemble spartials work
-  mod2 <- x |> train(only_linear = TRUE,verbose = FALSE)
-  expect_no_error(ex <- ensemble_spartial(mod,mod2, x.var = "CLC3_312_mean_50km"))
+  # Do ensemble spartials work (gradient boosting is deterministic, so a refit would be identical)
+  expect_no_error(ex <- ensemble_spartial(mod, mod, x.var = "CLC3_312_mean_50km"))
   expect_true(is.Raster(ex))
 
   # Does limiting raster work?
@@ -403,8 +400,7 @@ test_that('Train a distribution model with glmnet', {
   expect_no_error(ex <- ensemble_partial(mod,mod2, x.var = "CLC3_312_mean_50km"))
   expect_s3_class(ex, 'data.frame')
 
-  # Do ensemble spartials work
-  mod2 <- x |> add_priors(pp) |> train(only_linear = TRUE)
+  # Do ensemble spartials work (mod2 is the fit with priors from above)
   expect_no_error(ex <- ensemble_spartial(mod,mod2, x.var = "bio01_mean_50km"))
   expect_true(is.Raster(ex))
 

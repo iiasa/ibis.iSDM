@@ -239,3 +239,30 @@ test_that("posterior_predict_stanfit orders beta and uses selected component int
   expect_equal(out$mean[2], stats::plogis(10), tolerance = 1e-8)
   expect_equal(out$sd, c(0, 0), tolerance = 1e-8)
 })
+
+test_that("Stan predictions use an exposure of 1 and are computed in chunks", {
+  # No exposure for point process predictions, only the spatial offset
+  expect_equal(stan_prediction_offset(list(offset = new_waiver()), data.frame(x = 1:3)), rep(0, 3))
+
+  # Chunks hold 1e7 / draws cells: 1e5 draws give chunks of 100 cells
+  set.seed(1)
+  nd <- 1e5
+  draws <- cbind("beta[1]" = stats::rnorm(nd, 1, 0.5), "beta[2]" = stats::rnorm(nd, -1, 0.2),
+                 "Intercept" = stats::rnorm(nd, 0.5, 0.1))
+  fake_fit <- structure(
+    list(draws = function() posterior::as_draws_matrix(draws)),
+    class = "CmdStanFit"
+  )
+  newdata <- data.frame(observed = 0L, p1 = seq(-1, 1, length.out = 250), p2 = seq(1, 0, length.out = 250))
+  ofs <- seq(0, 1, length.out = 250)
+  out <- posterior_predict_stanfit(fake_fit, observed ~ 0 + p1 + p2, newdata = newdata,
+                                   type = "response", link = "log", offset = ofs,
+                                   feature_names = c("p1", "p2"))
+  expect_false(anyNA(out$mean))
+  for(i in c(1, 100, 101, 200, 201, 250)){
+    a <- exp(draws[, 1] * newdata$p1[i] + draws[, 2] * newdata$p2[i] + draws[, 3] + ofs[i])
+    expect_equal(out$mean[i], mean(a), tolerance = 1e-8)
+    expect_equal(out$sd[i], stats::sd(a), tolerance = 1e-8)
+    expect_equal(out$q50[i], unname(stats::quantile(a, 0.5)), tolerance = 1e-6)
+  }
+})
