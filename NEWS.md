@@ -3,12 +3,17 @@
 #### New features
 
 * Preparing for CRAN release, including documentation and minor code fixes #154
+* New `method = "thinning"` in [`add_control_bias()`] for bias mitigation via spatial thinning of point data.
 
 #### Minor improvements and bug fixes
 
 * :bug: Fixes to several engines with regards to PPMs (Point Process Model) #122
 * :bug: Fixes to offset calculations
 * :enhancement: Improving unit tests speed and coherence
+* :bug: [`engine_inlabru()`] joint models: dataset-specific intercepts were added to every likelihood together with the global intercept, leaving them unidentifiable. Each dataset now only gets its own intercept, estimated relative to the first (reference) dataset, whose scale is used for prediction.
+* :bug: [`engine_inla()`] joint models with linear effects and no priors produced malformed formulas. Dataset intercepts were also missing from the integration and prediction stacks of joint models; predictions now use the first (reference) dataset's intercept.
+* [`engine_inla()`] is deprecated and now warns; use [`engine_inlabru()`] instead.
+* :bug: [`engine_stan()`] compatibility with cmdstanr >= 1.0.
 
 # ibis.iSDM 0.1.8
 

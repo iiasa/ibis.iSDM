@@ -520,10 +520,11 @@ engine_inlabru <- function(x,
     if(length(model$biodiversity)>1){
       comp <- stats::as.formula(
         paste(' ~ 0 + Intercept(1) ',
+              # Dataset specific intercepts relative to the first (reference) dataset, see built_formula_inla
               ifelse(model$biodiversity[[1]]$use_intercept,
                      paste("+",paste0('Intercept_',
                                       make.names(tolower(sapply( model$biodiversity, function(x) x$name ))),'_', # Make intercept from name
-                                      sapply( model$biodiversity, function(x) x$type ),"(1)",collapse = ' + ')
+                                      sapply( model$biodiversity, function(x) x$type ),"(1)")[-1] |> paste(collapse = ' + ')
                      ),
                      ""
               )
@@ -853,17 +854,8 @@ engine_inlabru <- function(x,
       # Get variables for inlabru
       if(length(model$biodiversity)>1){
         vn <- lapply(model$biodiversity, function(x) x$predictors_names) |> (\(.) do.call(c, .))() |> unique()
-        ii <- paste("Intercept",
-                    # # If multiple datasets, remove intercept
-                    ifelse(length(model$biodiversity)>1,"+ 0", ""),
-                    ifelse(model$biodiversity[[1]]$use_intercept,
-                           paste("+",paste0('Intercept_',
-                                            make.names(tolower(sapply( model$biodiversity, function(x) x$name ))),'_', # Make intercept from name
-                                            sapply( model$biodiversity, function(x) x$type ),collapse = ' + ')
-                           ),
-                           ""
-                    )
-        )
+        # Predict on the scale of the first (reference) dataset, whose intercept is 'Intercept'
+        ii <- "Intercept"
         # Assert that variables are used in the likelihoods
         assertthat::assert_that(
           all( vn %in% (lapply(likelihoods, function(x) all.vars(x$formula) ) |>  (\(.) do.call(c, .))() |> unique() ) )
@@ -984,20 +976,15 @@ engine_inlabru <- function(x,
       if(is.null(form)){
         # Try and guess backtransformation
         if(type=="response"){
-          backtransf <- ifelse(mod$bru_info$lhoods[[1]]$family == 'poisson','exp','logistic')
+          # Same as in train() (does not rely on inlabru internals, which differ across versions)
+          backtransf <- ifelse(length(model$biodiversity) == 1 && model$biodiversity[[1]]$type == 'poipa', 'logistic', 'exp')
         } else { backtransf <- "" }
 
         # Build the formula
         if(length(model$biodiversity)>1){
           vn <- lapply(model$biodiversity, function(x) x$predictors_names) |>  (\(.) do.call(c, .))() |> unique()
-          ii <- paste("Intercept + ",paste0('Intercept_',
-                                            make.names(tolower(sapply( model$biodiversity, function(x) x$name ))),'_', # Make intercept from name
-                                            sapply( model$biodiversity, function(x) x$type ),collapse = ' + ')
-          )
-          # Assert that variables are used in the likelihoods
-          assertthat::assert_that(
-            all( vn %in% (lapply(likelihoods, function(x) all.vars(x$formula) ) |>  (\(.) do.call(c, .))() |> unique() ) )
-          )
+          # Predict on the scale of the first (reference) dataset, as in train()
+          ii <- "Intercept"
         } else {
           vn <- sapply(model$biodiversity, function(x) x$predictors_names) |> unique()
           # vn <- mod$names.fixed[grep('Intercept', fit_bru$names.fixed,invert = TRUE)]

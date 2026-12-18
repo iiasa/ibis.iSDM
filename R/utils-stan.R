@@ -732,8 +732,8 @@ run_stan <- function( model_code, data = list(),
   )
 
   # Now compile the model
+  # Compiles by default ('compile' argument was removed in cmdstanr >= 1.0)
   mod <- cmdstanr::cmdstan_model( model_code,
-                                  compile = TRUE,
                                   force_recompile = force,
                                   cpp_options = cpp_options,
                                   include_paths = path

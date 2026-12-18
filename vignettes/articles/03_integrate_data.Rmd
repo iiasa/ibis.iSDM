@@ -374,7 +374,27 @@ mod1 <- distribution(background) |>
 # The resulting object contains the combined prediction with shared coefficients among datasets.
 plot(mod1)
 
-# Note how an overall intercept as well as separate intercepts for each dataset are added.
+# Note how the intercept of the first dataset ('Intercept') is used as reference,
+# with a separate intercept estimated for the second dataset.
 summary(mod1)
+```
+
+#### Bias as a thinning process in joint models
+
+Sampling bias usually only affects presence-only data, not standardized presence-absence surveys. With `add_control_bias(method = "thinning")` the bias covariate enters the presence-only likelihood only ([Fithian et al. 2015](https://doi.org/10.1111/2041-210X.12242)), so its coefficient is informed by presence-only data alone while the environmental coefficients remain shared. The bias term is removed during prediction (`bias_value = 0` by default).
+
+```{r Bias thinning, warning=FALSE, message=FALSE}
+mod_thin <- distribution(background) |>
+      add_predictors(env = predictors, transform = "scale", derivates = "none") |>
+      add_biodiversity_poipo(virtual_species, field_occurrence = "Observed") |>
+      add_biodiversity_poipa(virtual_pseudoabs, field_occurrence = "Observed") |>
+    # The human modification index (from above) only enters the presence-only likelihood
+      add_control_bias(layer = bias_layer, method = "thinning") |>
+      engine_inlabru() |>
+  train(runname = "Joint prediction with bias thinning", only_linear = TRUE)
+
+# The bias coefficient is estimated, but not part of the prediction
+summary(mod_thin)
+plot(mod_thin)
 ```
 

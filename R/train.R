@@ -448,12 +448,14 @@ methods::setMethod(
       model[['offset_object']] <- ras_of
     } else { model[['offset']] <- new_waiver() }
 
-    # Setting up variable bias control if method == partial
+    # Setting up variable bias control if method == partial or thinning
+    bias_thinning <- FALSE # TRUE if bias variable should only inform presence-only datasets
     if(!is.Waiver( control )){
       if(utils::hasName(control, "bias")){
         bias <- control$bias
-        if(bias$method == "partial"){
-          if(getOption('ibis.setupmessages', default = TRUE)) myLog('[Setup]','green','Adding bias variable using partial control.')
+        if(bias$method %in% c("partial", "thinning")){
+          bias_thinning <- bias$method == "thinning"
+          if(getOption('ibis.setupmessages', default = TRUE)) myLog('[Setup]','green','Adding bias variable using ', bias$method, ' control.')
           settings$set("bias_variable", names(bias$layer) )
           settings$set("bias_value", bias$bias_value )
           # Check that variable is already in the predictors object
@@ -662,6 +664,20 @@ methods::setMethod(
         sort_id <- match(model[['biodiversity']][[id]][['predictors_names']], model[['biodiversity']][[id]][['predictors_types']]$predictors)
         model[['biodiversity']][[id]][['predictors_types']] <- model[['biodiversity']][[id]][['predictors_types']][sort_id, ]
       }
+
+      # Bias thinning: the bias variable only enters presence-only likelihoods (Fithian et al. 2015).
+      # For all other datasets it is removed from the formula terms and its values set to 0, so that
+      # joint engines sharing one coefficient estimate it from presence-only data alone.
+      if(bias_thinning && model[['biodiversity']][[id]][['type']] != "poipo"){
+        bv <- settings$get("bias_variable")
+        model[['biodiversity']][[id]][['predictors']][bv] <- 0
+        model[['biodiversity']][[id]][['predictors_names']] <- setdiff(model[['biodiversity']][[id]][['predictors_names']], bv)
+        model[['biodiversity']][[id]][['predictors_types']] <- model[['biodiversity']][[id]][['predictors_types']][
+          model[['biodiversity']][[id]][['predictors_types']][, "predictors"] %notin% bv, ]
+      }
+    }
+    if(bias_thinning && !any(sapply(model$biodiversity, function(z) z$type == "poipo"))){
+      if(getOption('ibis.setupmessages', default = TRUE)) myLog('[Setup]','yellow','Bias thinning requires a presence-only dataset. Bias variable is ignored.')
     }
 
     # If the method of integration is weights and there are more than 2 datasets, combine

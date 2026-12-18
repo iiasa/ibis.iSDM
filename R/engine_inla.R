@@ -4,9 +4,9 @@ NULL
 #' Use INLA as engine
 #'
 #' @description Allows a full Bayesian analysis of linear and additive models
-#' using Integrated Nested Laplace Approximation (INLA). This engine has been largely
-#' superseded by the [`engine_inlabru`] engine and users are advised to use that
-#' one instead, unless specific options are required.
+#' using Integrated Nested Laplace Approximation (INLA). This engine is deprecated
+#' and superseded by the [`engine_inlabru`] engine, which users are advised to use
+#' instead.
 #'
 #' @param x [distribution()] (i.e. [`BiodiversityDistribution-class`]) object.
 #' @param optional_mesh A directly supplied \code{"INLA"} mesh (Default:
@@ -126,7 +126,7 @@ engine_inla <- function(x,
   check_package('INLA')
   if(!isNamespaceLoaded("INLA")) { attachNamespace("INLA");requireNamespace('INLA') }
 
-  if(getOption('ibis.setupmessages', default = TRUE)) myLog('[Deprecation]','yellow','Consider using engine_inlabru as engine with better prediction support.')
+  warning("engine_inla() is deprecated. Use engine_inlabru() instead.", call. = FALSE)
 
   # assert that arguments are valid
   assertthat::assert_that(inherits(x, "BiodiversityDistribution"),
@@ -587,6 +587,13 @@ engine_inla <- function(x,
 
         }
       }
+      # Bias thinning (see add_control_bias): bias variables excluded from this dataset's terms are set
+      # to NA, which INLA treats as no contribution (also for non-linear f() terms, unlike a value of 0)
+      bv <- settings$get('bias_variable')
+      if(!is.Waiver(bv)){
+        bv <- intersect(setdiff(bv, model$biodiversity[[id]]$predictors_names), names(model$biodiversity[[id]]$predictors))
+        model$biodiversity[[id]]$predictors[bv] <- NA
+      }
       # Calculate observation stack INLA stack
       # Save stacks by id instead of type
       self$make_stack(model = model$biodiversity[[id]],
@@ -707,9 +714,10 @@ engine_inla <- function(x,
       paste0("observed ~ ",
              # # If multiple datasets, remove intercept
              ifelse(length(model$biodiversity)>1,"0 + ", ""),
-             paste0(sapply(model$biodiversity, function(x){
+             # lapply + unlist, since datasets can differ in their number of terms (e.g. bias thinning)
+             paste0(lapply(model$biodiversity, function(x){
                attr(stats::terms.formula(x$equation),"term.labels")
-             }) |> c() |> unique(),collapse = " + ")
+             }) |> unlist() |> unique(),collapse = " + ")
       )
     )
 

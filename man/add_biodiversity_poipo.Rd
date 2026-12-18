@@ -59,7 +59,10 @@ length as \code{"poipo"}. Weights multiply each point's contribution to the like
 
 \item{separate_intercept}{A \code{\link{logical}} value stating whether a separate
 intercept is to be added in shared likelihood models for engines
-\link{engine_inla}, \link{engine_inlabru} and \link{engine_stan}. Otherwise ignored.}
+\link{engine_inla}, \link{engine_inlabru} and \link{engine_stan}. Otherwise ignored. In
+\link{engine_inlabru} the first added dataset is the reference: its intercept is
+the shared \code{Intercept} used for prediction, while the others are estimated
+as contrasts to it.}
 
 \item{docheck}{\code{\link{logical}} on whether additional checks should be performed
 (e.g. intersection tests) (Default: \code{TRUE}).}

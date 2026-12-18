@@ -74,10 +74,8 @@ built_formula_inla <- function(model, id, x, settings){
       } else {ii <- ""}
 
       # Go through each variable and build formula for likelihood
-      form <- paste0(paste0("observed ~ Intercept + ", ii))
-
-      # remove global intercept term
-      if(ii != "") form <- gsub(x = form, pattern = "Intercept \\+ ", replacement = "")
+      # (base formula has no trailing '+', terms below are always joined with '+')
+      form <- ifelse(ii != "", paste0("observed ~ ", ii), "observed ~ Intercept")
 
       # Check whether priors have been specified and if yes, use those
       if(!is.Waiver(priors)){
@@ -122,7 +120,7 @@ built_formula_inla <- function(model, id, x, settings){
           }
           if(length(var_rw1)>0 & (any(miss %in% var_rw1))){
             # Random walk where feasible and not already included
-            form <- paste(form, ifelse(length(var_lin) == 0,'+',''), paste('f(INLA::inla.group(', miss[which(miss %in% var_rw1)],'),',
+            form <- paste(form, '+', paste('f(INLA::inla.group(', miss[which(miss %in% var_rw1)],'),',
                                                                            # 'scale.model = TRUE, ',
                                                                            # Add RW effects with pc priors. PC priors is on the KL distance (difference between probability distributions), P(sigma >2)=0.05
                                                                            # Default is a loggamma prior with mu 1, 5e-05. Better would be 1, 0.5 following Caroll 2015
@@ -134,11 +132,11 @@ built_formula_inla <- function(model, id, x, settings){
         # No priors specified, simply add variables with default
         # Linear for those with few observations
         if(length(var_lin)>0){
-          form <- paste0(form, paste0('f(', var_lin,', model = \'linear\')', collapse = ' + '))
+          form <- paste(form, '+', paste0('f(', var_lin,', model = \'linear\')', collapse = ' + '))
         }
         # Random walk where feasible
         if(length(var_rw1)>0){
-          form <- paste(form, ifelse(length(var_lin) == 0, '+', ''),
+          form <- paste(form, '+',
                         paste('f(INLA::inla.group(', var_rw1,'),',
                               # 'scale.model = TRUE,',
                               # Add RW effects with pc priors. PC priors is on the KL distance
@@ -187,11 +185,11 @@ built_formula_inla <- function(model, id, x, settings){
 
     # Default equation found (e.g. no separate specification of effects)
     if(obj$equation=='<Default>'){
-      # Check whether to use dataset specific intercepts
-      if(length(types)>1 && obj$use_intercept){
-        ii <- paste0('Intercept_', make.names(tolower(bionames)),'_', types,
-                     collapse = " + ")
-        ii <- paste0(" - 1 + ", ii) # hack to remove global
+      # Dataset specific intercepts: The first dataset is the reference (shared 'Intercept'),
+      # every other dataset only adds its own intercept contrast to its own likelihood.
+      # Adding all dataset intercepts plus the global one to every likelihood is not identifiable.
+      if(length(types)>1 && obj$use_intercept && which(ids == id) > 1){
+        ii <- paste0(" + Intercept_", make.names(tolower(bionames[which(ids == id)])),'_', types[which(ids == id)])
       } else {ii <- ""}
 
       # Go through each variable and build formula for likelihood
@@ -226,10 +224,9 @@ built_formula_inla <- function(model, id, x, settings){
       if("Intercept" %notin% all.vars(form)) form <- stats::update.formula(form, ". ~ Intercept + .")
       # If length of ids is larger than 1, add dataset specific intercept too
       # Check whether to use dataset specific intercepts
-      if(length(types)>1 && obj$use_intercept){
-        ii <- paste0('Intercept_', make.names(tolower(bionames)),'_', types,
-                     collapse = " + ")
-        ii <- paste0(" - 1 + ", ii) # hack to remove global
+      # (first dataset is the reference, see <Default> above)
+      if(length(types)>1 && obj$use_intercept && which(ids == id) > 1){
+        ii <- paste0(" + Intercept_", make.names(tolower(bionames[which(ids == id)])),'_', types[which(ids == id)])
       } else {ii <- ""}
 
       # get all predictors of formulat
@@ -882,6 +879,8 @@ inla_make_integration_stack <- function(mesh, mesh.area, model, id, joint = FALS
   )
   # Get only target variables
   all_env$Intercept <- 1
+  # Dataset intercept as in make_stack(), otherwise it is missing from the integral of joint models
+  if(joint) all_env[[paste0('Intercept_', make.names(tolower(model$biodiversity[[id]]$name)), '_', model$biodiversity[[id]]$type)]] <- 1
 
   # Add diagonal for integration points
   idiag <- Matrix::Diagonal(mesh$n, rep(1, mesh$n))
@@ -1041,6 +1040,8 @@ inla_make_projection_stack <- function(stk_resp, model, mesh, mesh.area, type, b
 
   # Get from supplied stack this information
   nearest_cov[,'Intercept'] <- 1
+  # Joint models have no global intercept: predict on the scale of the first (reference) dataset as in engine_inlabru
+  if(joint) nearest_cov[[paste0('Intercept_', make.names(tolower(model$biodiversity[[1]]$name)), '_', model$biodiversity[[1]]$type)]] <- 1
 
 
   # Empty lists

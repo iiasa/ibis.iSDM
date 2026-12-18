@@ -33,13 +33,14 @@ feature. Specify a variable that is not already added to \code{"x"} to
 avoid issues with duplications.}
 
 \item{method}{A \code{\link{character}} vector describing the method used for bias
-control. Available options are \code{"partial"} (Default), \code{"offset"}
-or \code{"proximity"}.}
+control. Available options are \code{"partial"} (Default), \code{"thinning"},
+\code{"offset"} or \code{"proximity"}.}
 
 \item{bias_value}{A \code{\link{numeric}} with a value for \code{"layer"}. Specifying a
 \code{\link{numeric}} value here sets \code{layer} to the target value during
 projection. By default the value is set to the minimum value found in the
-layer (Default: \code{NULL}).}
+layer for method \code{"partial"} and to \code{0} for method \code{"thinning"}
+(Default: \code{NULL}).}
 
 \item{maxdist}{A \code{\link{numeric}} giving the maximum distance if method
 \code{"proximity"} is used. If unset it uses by default the distance to the
@@ -68,6 +69,15 @@ control the biases in a model, by including a specified variable ("layer") in
 the model, but "partialling" it out during the projection phase. Specifically
 the variable is set to a specified value ("bias_value"), which is by default
 the minimum value observed across the background.
+\item \code{"thinning"} - The bias variable is treated as a thinning (observation)
+process that only affects presence-only data, following Fithian et al. (2015).
+The variable is estimated as part of the linear predictor of presence-only
+datasets only, while for all other datasets (e.g. presence-absence) it is
+excluded. In engines that fit datasets jointly with shared coefficients
+(\code{engine_inla}, \code{engine_inlabru}, \code{engine_stan},
+\code{engine_scampr}) the bias coefficient is thus informed only by the
+presence-only data. During projection the variable is set to \code{bias_value}
+(Default: \code{0}, i.e. the bias term is removed).
 \item \code{"offset"} - Dummy
 method that points to the \code{\link[=add_offset_bias]{add_offset_bias()}} functionality (see note).
 Makes use of offsets to factor out a specified bias variable.
@@ -94,6 +104,16 @@ points. \cr For a given observation \eqn{i}, the weight \eqn{w} is defined as
 d_n)/d_sac)^\alpha} in which \eqn{N} is the total number of points closer
 than the maximum distance (\eqn{d_sac}) of point \eqn{i}, and \eqn{d_n} the
 distance between focal point \eqn{i} and point \eqn{n}.
+
+In the case of \code{"thinning"} the intensity \eqn{\lambda} of presence-only
+records at location \eqn{l} is modelled as \deqn{\log(\lambda_l) = \alpha +
+\beta X_l + \gamma + \delta Z_l} where \eqn{Z_l} is the bias \code{"layer"},
+\eqn{\gamma} the (optional) dataset-specific intercept and \eqn{\delta} the
+bias coefficient. Presence-absence datasets share the covariate coefficients
+\eqn{\beta} but not \eqn{\delta}. Transformations of the bias layer (e.g. \eqn{\log(Z)})
+have to be applied before adding it, and priors on \eqn{\delta} can be set via
+\code{\link[=add_priors]{add_priors()}} using the name of the layer. If no presence-only dataset is
+added, the bias variable is ignored.
 }
 \note{
 \strong{Covariate transformations applied to other predictors need to be applied to bias too.}
@@ -112,6 +132,9 @@ through the \code{\link[=add_offset_bias]{add_offset_bias()}} method. Setting th
 }
 \references{
 \itemize{
+\item Fithian, W., Elith, J., Hastie, T., & Keith, D. A. (2015). Bias correction in
+species distribution models: pooling survey and collection data for multiple
+species. Methods in Ecology and Evolution, 6(4), 424-438. https://doi.org/10.1111/2041-210X.12242
 \item Warton, D.I., Renner, I.W. and Ramp, D., 2013. Model-based control of observer
 bias for the analysis of presence-only data in ecology. PloS one, 8(11), p.e79168.
 \item Merow, C., Allen, J.M., Aiello-Lammens, M., Silander, J.A., 2016. Improving

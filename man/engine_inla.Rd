@@ -86,9 +86,9 @@ An engine.
 }
 \description{
 Allows a full Bayesian analysis of linear and additive models
-using Integrated Nested Laplace Approximation (INLA). This engine has been largely
-superseded by the \code{\link{engine_inlabru}} engine and users are advised to use that
-one instead, unless specific options are required.
+using Integrated Nested Laplace Approximation (INLA). This engine is deprecated
+and superseded by the \code{\link{engine_inlabru}} engine, which users are advised to use
+instead.
 }
 \details{
 All \code{INLA} engines require the specification of a mesh that

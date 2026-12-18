@@ -11,6 +11,15 @@
 #' the model, but "partialling" it out during the projection phase. Specifically
 #' the variable is set to a specified value ("bias_value"), which is by default
 #' the minimum value observed across the background.
+#' * \code{"thinning"} - The bias variable is treated as a thinning (observation)
+#' process that only affects presence-only data, following Fithian et al. (2015).
+#' The variable is estimated as part of the linear predictor of presence-only
+#' datasets only, while for all other datasets (e.g. presence-absence) it is
+#' excluded. In engines that fit datasets jointly with shared coefficients
+#' (\code{engine_inla}, \code{engine_inlabru}, \code{engine_stan},
+#' \code{engine_scampr}) the bias coefficient is thus informed only by the
+#' presence-only data. During projection the variable is set to \code{bias_value}
+#' (Default: \code{0}, i.e. the bias term is removed).
 #' * \code{"offset"} - Dummy
 #' method that points to the [`add_offset_bias()`] functionality (see note).
 #' Makes use of offsets to factor out a specified bias variable.
@@ -27,12 +36,13 @@
 #' feature. Specify a variable that is not already added to \code{"x"} to
 #' avoid issues with duplications.
 #' @param method A [`character`] vector describing the method used for bias
-#' control. Available options are \code{"partial"} (Default), \code{"offset"}
-#' or \code{"proximity"}.
+#' control. Available options are \code{"partial"} (Default), \code{"thinning"},
+#' \code{"offset"} or \code{"proximity"}.
 #' @param bias_value A [`numeric`] with a value for \code{"layer"}. Specifying a
 #' [`numeric`] value here sets \code{layer} to the target value during
 #' projection. By default the value is set to the minimum value found in the
-#' layer (Default: \code{NULL}).
+#' layer for method \code{"partial"} and to \code{0} for method \code{"thinning"}
+#' (Default: \code{NULL}).
 #' @param maxdist A [`numeric`] giving the maximum distance if method
 #' \code{"proximity"} is used. If unset it uses by default the distance to the
 #' centroid of a minimum convex polygon encircling all points.
@@ -58,6 +68,16 @@
 #' than the maximum distance (\eqn{d_sac}) of point \eqn{i}, and \eqn{d_n} the
 #' distance between focal point \eqn{i} and point \eqn{n}.
 #'
+#' In the case of \code{"thinning"} the intensity \eqn{\lambda} of presence-only
+#' records at location \eqn{l} is modelled as \deqn{\log(\lambda_l) = \alpha +
+#' \beta X_l + \gamma + \delta Z_l} where \eqn{Z_l} is the bias \code{"layer"},
+#' \eqn{\gamma} the (optional) dataset-specific intercept and \eqn{\delta} the
+#' bias coefficient. Presence-absence datasets share the covariate coefficients
+#' \eqn{\beta} but not \eqn{\delta}. Transformations of the bias layer (e.g. \eqn{\log(Z)})
+#' have to be applied before adding it, and priors on \eqn{\delta} can be set via
+#' [`add_priors()`] using the name of the layer. If no presence-only dataset is
+#' added, the bias variable is ignored.
+#'
 #' @note
 #' **Covariate transformations applied to other predictors need to be applied to bias too.**
 #' Another option to consider biases particular in Poisson-point process models
@@ -68,6 +88,9 @@
 #' @returns Adds bias control option to a [`distribution`] object.
 #'
 #' @references
+#' * Fithian, W., Elith, J., Hastie, T., & Keith, D. A. (2015). Bias correction in
+#' species distribution models: pooling survey and collection data for multiple
+#' species. Methods in Ecology and Evolution, 6(4), 424-438. https://doi.org/10.1111/2041-210X.12242
 #' * Warton, D.I., Renner, I.W. and Ramp, D., 2013. Model-based control of observer
 #' bias for the analysis of presence-only data in ecology. PloS one, 8(11), p.e79168.
 #' * Merow, C., Allen, J.M., Aiello-Lammens, M., Silander, J.A., 2016. Improving
@@ -112,32 +135,38 @@ methods::setMethod(
                             is.logical(add)
     )
     # Match method
-    method <- match.arg(method, c("partial", "offset", "proximity"), several.ok = FALSE)
+    method <- match.arg(method, c("partial", "thinning", "offset", "proximity"), several.ok = FALSE)
 
     # Make a clone
     y <- x$clone(deep = TRUE)
 
-    if(method %in% c("partial", "offset")){
+    if(method %in% c("partial", "thinning", "offset")){
       # Check that background and range align, otherwise raise error
       if(is_comparable_raster(layer, x$background)) {
         layer <- alignRasters(layer, x$background, method = 'bilinear', func = mean, cl = FALSE)
       }
 
       # Calculate a default bias value if not already set
-      if(is.null(bias_value)) bias_value <- terra::global(layer, stat = "min", na.rm = TRUE)[,1]
+      if(is.null(bias_value)){
+        # Thinning removes the bias term at projection (0), partial uses the observed minimum
+        if(method == "thinning") bias_value <- rep(0, terra::nlyr(layer))
+        else bias_value <- terra::global(layer, stat = "min", na.rm = TRUE)[,1]
+      }
 
       # Check for infinite values
       assertthat::assert_that(
         terra::nlyr(layer) == length(bias_value),
-        all( terra::global(layer, "max", na.rm = TRUE)[,1] > 0),
-        msg = "Infinite values found in the bias layer (maybe log of 0?)."
+        all( is.finite( unlist( terra::global(layer, "range", na.rm = TRUE) ) ) ),
+        # Thinning allows non-positive (e.g. log-transformed) bias covariates
+        method == "thinning" || all( terra::global(layer, "max", na.rm = TRUE)[,1] > 0),
+        msg = "Infinite or non-positive values found in the bias layer (maybe log of 0?)."
       )
 
       # Sanitize names if specified
       if(getOption('ibis.cleannames')) names(layer) <- sanitize_names(names(layer))
 
       # Now precede depending on method
-      if(method == "partial"){
+      if(method %in% c("partial", "thinning")){
         if(getOption('ibis.setupmessages', default = TRUE)) myLog('[Setup]','green','Adding bias controlled variable...')
 
         if(!is.Waiver(x$get_control())){

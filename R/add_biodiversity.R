@@ -21,7 +21,10 @@ NULL
 #' length as \code{"poipo"}. Weights multiply each point's contribution to the likelihood.
 #' @param separate_intercept A [`logical`] value stating whether a separate
 #' intercept is to be added in shared likelihood models for engines
-#' [engine_inla], [engine_inlabru] and [engine_stan]. Otherwise ignored.
+#' [engine_inla], [engine_inlabru] and [engine_stan]. Otherwise ignored. In
+#' [engine_inlabru] the first added dataset is the reference: its intercept is
+#' the shared \code{Intercept} used for prediction, while the others are estimated
+#' as contrasts to it.
 #' @param docheck [`logical`] on whether additional checks should be performed
 #' (e.g. intersection tests) (Default: \code{TRUE}).
 #' @param pseudoabsence_settings Either \code{NULL} or a
