@@ -9,6 +9,15 @@ control the biases in a model, by including a specified variable (&quot;layer&qu
 the model, but &quot;partialling&quot; it out during the projection phase. Specifically
 the variable is set to a specified value (&quot;bias_value&quot;), which is by default
 the minimum value observed across the background.
+&quot;thinning&quot; - The bias variable is treated as a thinning (observation)
+process that only affects presence-only data, following Fithian et al. (2015).
+The variable is estimated as part of the linear predictor of presence-only
+datasets only, while for all other datasets (e.g. presence-absence) it is
+excluded. In engines that fit datasets jointly with shared coefficients
+(engine_inla, engine_inlabru, engine_stan,
+engine_scampr) the bias coefficient is thus informed only by the
+presence-only data. During projection the variable is set to bias_value
+(Default: 0, i.e. the bias term is removed).
 &quot;offset&quot; - Dummy
 method that points to the add_offset_bias() functionality (see note).
 Makes use of offsets to factor out a specified bias variable.
@@ -29,6 +38,15 @@ control the biases in a model, by including a specified variable (&quot;layer&qu
 the model, but &quot;partialling&quot; it out during the projection phase. Specifically
 the variable is set to a specified value (&quot;bias_value&quot;), which is by default
 the minimum value observed across the background.
+&quot;thinning&quot; - The bias variable is treated as a thinning (observation)
+process that only affects presence-only data, following Fithian et al. (2015).
+The variable is estimated as part of the linear predictor of presence-only
+datasets only, while for all other datasets (e.g. presence-absence) it is
+excluded. In engines that fit datasets jointly with shared coefficients
+(engine_inla, engine_inlabru, engine_stan,
+engine_scampr) the bias coefficient is thus informed only by the
+presence-only data. During projection the variable is set to bias_value
+(Default: 0, i.e. the bias term is removed).
 &quot;offset&quot; - Dummy
 method that points to the add_offset_bias() functionality (see note).
 Makes use of offsets to factor out a specified bias variable.
@@ -94,6 +112,15 @@ control the biases in a model, by including a specified variable ("layer") in
 the model, but "partialling" it out during the projection phase. Specifically
 the variable is set to a specified value ("bias_value"), which is by default
 the minimum value observed across the background.</p></li>
+<li><p><code>"thinning"</code> - The bias variable is treated as a thinning (observation)
+process that only affects presence-only data, following Fithian et al. (2015).
+The variable is estimated as part of the linear predictor of presence-only
+datasets only, while for all other datasets (e.g. presence-absence) it is
+excluded. In engines that fit datasets jointly with shared coefficients
+(<code>engine_inla</code>, <code>engine_inlabru</code>, <code>engine_stan</code>,
+<code>engine_scampr</code>) the bias coefficient is thus informed only by the
+presence-only data. During projection the variable is set to <code>bias_value</code>
+(Default: <code>0</code>, i.e. the bias term is removed).</p></li>
 <li><p><code>"offset"</code> - Dummy
 method that points to the <code><a href="add_offset_bias.html">add_offset_bias()</a></code> functionality (see note).
 Makes use of offsets to factor out a specified bias variable.</p></li>
@@ -145,15 +172,16 @@ avoid issues with duplications.</p></dd>
 
 <dt id="arg-method">method<a class="anchor" aria-label="anchor" href="#arg-method"></a></dt>
 <dd><p>A <code><a href="https://rdrr.io/r/base/character.html" class="external-link">character</a></code> vector describing the method used for bias
-control. Available options are <code>"partial"</code> (Default), <code>"offset"</code>
-or <code>"proximity"</code>.</p></dd>
+control. Available options are <code>"partial"</code> (Default), <code>"thinning"</code>,
+<code>"offset"</code> or <code>"proximity"</code>.</p></dd>
 
 
 <dt id="arg-bias-value">bias_value<a class="anchor" aria-label="anchor" href="#arg-bias-value"></a></dt>
 <dd><p>A <code><a href="https://rdrr.io/r/base/numeric.html" class="external-link">numeric</a></code> with a value for <code>"layer"</code>. Specifying a
 <code><a href="https://rdrr.io/r/base/numeric.html" class="external-link">numeric</a></code> value here sets <code>layer</code> to the target value during
 projection. By default the value is set to the minimum value found in the
-layer (Default: <code>NULL</code>).</p></dd>
+layer for method <code>"partial"</code> and to <code>0</code> for method <code>"thinning"</code>
+(Default: <code>NULL</code>).</p></dd>
 
 
 <dt id="arg-maxdist">maxdist<a class="anchor" aria-label="anchor" href="#arg-maxdist"></a></dt>
@@ -193,6 +221,15 @@ $$w_i = 1 / (1 + \epsilon)$$ where $$\epsilon = \sum_{n=1}^{N}((1 -
 d_n)/d_sac)^\alpha$$ in which \(N\) is the total number of points closer
 than the maximum distance (\(d_sac\)) of point \(i\), and \(d_n\) the
 distance between focal point \(i\) and point \(n\).</p>
+<p>In the case of <code>"thinning"</code> the intensity \(\lambda\) of presence-only
+records at location \(l\) is modelled as $$\log(\lambda_l) = \alpha +
+\beta X_l + \gamma + \delta Z_l$$ where \(Z_l\) is the bias <code>"layer"</code>,
+\(\gamma\) the (optional) dataset-specific intercept and \(\delta\) the
+bias coefficient. Presence-absence datasets share the covariate coefficients
+\(\beta\) but not \(\delta\). Transformations of the bias layer (e.g. \(\log(Z)\))
+have to be applied before adding it, and priors on \(\delta\) can be set via
+<code><a href="add_priors.html">add_priors()</a></code> using the name of the layer. If no presence-only dataset is
+added, the bias variable is ignored.</p>
     </div>
     <div class="section level2">
     <h2 id="note">Note<a class="anchor" aria-label="anchor" href="#note"></a></h2>
@@ -205,7 +242,10 @@ through the <code><a href="add_offset_bias.html">add_offset_bias()</a></code> me
     <div class="section level2">
     <h2 id="references">References<a class="anchor" aria-label="anchor" href="#references"></a></h2>
 
-<ul><li><p>Warton, D.I., Renner, I.W. and Ramp, D., 2013. Model-based control of observer
+<ul><li><p>Fithian, W., Elith, J., Hastie, T., &amp; Keith, D. A. (2015). Bias correction in
+species distribution models: pooling survey and collection data for multiple
+species. Methods in Ecology and Evolution, 6(4), 424-438. https://doi.org/10.1111/2041-210X.12242</p></li>
+<li><p>Warton, D.I., Renner, I.W. and Ramp, D., 2013. Model-based control of observer
 bias for the analysis of presence-only data in ecology. PloS one, 8(11), p.e79168.</p></li>
 <li><p>Merow, C., Allen, J.M., Aiello-Lammens, M., Silander, J.A., 2016. Improving
 niche and range estimates with Maxent and point process models by integrating

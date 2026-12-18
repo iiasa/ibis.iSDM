@@ -71,7 +71,7 @@
                         <h4 data-toc-skip class="author">Martin
 Jung</h4>
             
-            <h4 data-toc-skip class="date">2026-12-17</h4>
+            <h4 data-toc-skip class="date">2026-12-18</h4>
       
       <small class="dont-index">Source: <a href="https://github.com/iiasa/ibis.iSDM/blob/dev/vignettes/articles/03_integrate_data.Rmd" class="external-link"><code>vignettes/articles/03_integrate_data.Rmd</code></a></small>
       <div class="d-none name"><code>03_integrate_data.Rmd</code></div>
@@ -288,7 +288,7 @@ enabled via <code><a href="../reference/add_control_esm.html">add_control_esm()<
 <span>      <span class="fu"><a href="../reference/engine_glmnet.html">engine_glmnet</a></span><span class="op">(</span><span class="op">)</span> <span class="op">|&gt;</span> </span>
 <span>      <span class="fu"><a href="../reference/train.html">train</a></span><span class="op">(</span>runname <span class="op">=</span> <span class="st">"ESM prediction"</span>, only_linear <span class="op">=</span> <span class="cn">TRUE</span><span class="op">)</span></span>
 <span><span class="co">#&gt; Training 28 ESM GLMNET-Engine models with 2 predictors each.</span></span>
-<span><span class="co">#&gt; <span style="color: #BBBB00;">[Setup] 2026-12-17 22:10:30.809923 | Replacing currently selected engine.</span></span></span>
+<span><span class="co">#&gt; <span style="color: #BBBB00;">[Setup] 2026-12-18 20:18:45.713667 | Replacing currently selected engine.</span></span></span>
 <span><span class="co">#&gt; </span></span>
 <span><span class="co">#&gt; <span style="color: #BBBB00;">!</span> Overwriting previously defined engine.</span></span>
 <span></span>
@@ -369,7 +369,7 @@ function.</p>
 <span><span class="va">pp</span> <span class="op">&lt;-</span> <span class="fu"><a href="../reference/priors.html">priors</a></span><span class="op">(</span><span class="va">p</span><span class="op">)</span></span>
 <span><span class="co"># The variables and values in this object can be queried as well</span></span>
 <span><span class="va">pp</span><span class="op">$</span><span class="fu">varnames</span><span class="op">(</span><span class="op">)</span></span>
-<span><span class="co">#&gt; d0777242-e742-4e8a-a481-08b1150b21e3 </span></span>
+<span><span class="co">#&gt; a69ccd80-6c9f-4bcb-b4b0-8b5d0ac9f014 </span></span>
 <span><span class="co">#&gt;                 "CLC3_211_mean_50km"</span></span>
 <span></span>
 <span><span class="co"># Priors can then be added via </span></span>
@@ -600,22 +600,61 @@ an overview on which engines support which level of integration.</p>
 <p><img src="03_integrate_data_files/figure-html/unnamed-chunk-1-1.png" class="r-plt" alt="" width="700" style="display: block; margin: auto;"></p>
 <div class="sourceCode" id="cb16"><pre class="downlit sourceCode r">
 <code class="sourceCode R"><span></span>
-<span><span class="co"># Note how an overall intercept as well as separate intercepts for each dataset are added.</span></span>
+<span><span class="co"># Note how the intercept of the first dataset ('Intercept') is used as reference,</span></span>
+<span><span class="co"># with a separate intercept estimated for the second dataset.</span></span>
 <span><span class="fu"><a href="../reference/summary.html">summary</a></span><span class="op">(</span><span class="va">mod1</span><span class="op">)</span></span>
+<span><span class="co">#&gt; <span style="color: #949494;"># A tibble: 10 × 8</span></span></span>
+<span><span class="co">#&gt;    variable                     mean     sd     q05     q50    q95    mode   kld</span></span>
+<span><span class="co">#&gt;    <span style="color: #949494; font-style: italic;">&lt;chr&gt;</span>                       <span style="color: #949494; font-style: italic;">&lt;dbl&gt;</span>  <span style="color: #949494; font-style: italic;">&lt;dbl&gt;</span>   <span style="color: #949494; font-style: italic;">&lt;dbl&gt;</span>   <span style="color: #949494; font-style: italic;">&lt;dbl&gt;</span>  <span style="color: #949494; font-style: italic;">&lt;dbl&gt;</span>   <span style="color: #949494; font-style: italic;">&lt;dbl&gt;</span> <span style="color: #949494; font-style: italic;">&lt;dbl&gt;</span></span></span>
+<span><span class="co">#&gt; <span style="color: #BCBCBC;"> 1</span> Intercept                 -<span style="color: #BB0000;">4.00</span>   0.123  -<span style="color: #BB0000;">4.20</span>   -<span style="color: #BB0000;">4.00</span>   -<span style="color: #BB0000;">3.80</span>  -<span style="color: #BB0000;">4.00</span>       0</span></span>
+<span><span class="co">#&gt; <span style="color: #BCBCBC;"> 2</span> bio01_mean_50km           -<span style="color: #BB0000;">0.125</span>  0.156  -<span style="color: #BB0000;">0.381</span>  -<span style="color: #BB0000;">0.125</span>   0.131 -<span style="color: #BB0000;">0.125</span>      0</span></span>
+<span><span class="co">#&gt; <span style="color: #BCBCBC;"> 3</span> bio03_mean_50km           -<span style="color: #BB0000;">0.624</span>  0.140  -<span style="color: #BB0000;">0.854</span>  -<span style="color: #BB0000;">0.624</span>  -<span style="color: #BB0000;">0.395</span> -<span style="color: #BB0000;">0.624</span>      0</span></span>
+<span><span class="co">#&gt; <span style="color: #BCBCBC;"> 4</span> bio19_mean_50km            0.514  0.099<span style="text-decoration: underline;">3</span>  0.350   0.514   0.677  0.514      0</span></span>
+<span><span class="co">#&gt; <span style="color: #BCBCBC;"> 5</span> CLC3_112_mean_50km         0.475  0.057<span style="text-decoration: underline;">7</span>  0.380   0.475   0.570  0.475      0</span></span>
+<span><span class="co">#&gt; <span style="color: #BCBCBC;"> 6</span> CLC3_132_mean_50km         0.046<span style="text-decoration: underline;">0</span> 0.060<span style="text-decoration: underline;">3</span> -<span style="color: #BB0000;">0.053</span><span style="color: #BB0000; text-decoration: underline;">2</span>  0.046<span style="text-decoration: underline;">0</span>  0.145  0.046<span style="text-decoration: underline;">0</span>     0</span></span>
+<span><span class="co">#&gt; <span style="color: #BCBCBC;"> 7</span> CLC3_211_mean_50km         0.990  0.092<span style="text-decoration: underline;">1</span>  0.838   0.990   1.14   0.990      0</span></span>
+<span><span class="co">#&gt; <span style="color: #BCBCBC;"> 8</span> CLC3_312_mean_50km         1.09   0.076<span style="text-decoration: underline;">2</span>  0.964   1.09    1.21   1.09       0</span></span>
+<span><span class="co">#&gt; <span style="color: #BCBCBC;"> 9</span> elevation_mean_50km        0.010<span style="text-decoration: underline;">3</span> 0.099<span style="text-decoration: underline;">3</span> -<span style="color: #BB0000;">0.153</span>   0.010<span style="text-decoration: underline;">3</span>  0.174  0.010<span style="text-decoration: underline;">3</span>     0</span></span>
+<span><span class="co">#&gt; <span style="color: #BCBCBC;">10</span> Intercept_X370eb7b1_poipa  3.24   0.149   3.00    3.24    3.49   3.24       0</span></span></code></pre></div>
+</div>
+<div class="section level4">
+<h4 id="bias-as-a-thinning-process-in-joint-models">Bias as a thinning process in joint models<a class="anchor" aria-label="anchor" href="#bias-as-a-thinning-process-in-joint-models"></a>
+</h4>
+<p>Sampling bias usually only affects presence-only data, not
+standardized presence-absence surveys. With
+<code>add_control_bias(method = "thinning")</code> the bias covariate
+enters the presence-only likelihood only (<a href="https://doi.org/10.1111/2041-210X.12242" class="external-link">Fithian et al. 2015</a>),
+so its coefficient is informed by presence-only data alone while the
+environmental coefficients remain shared. The bias term is removed
+during prediction (<code>bias_value = 0</code> by default).</p>
+<div class="sourceCode" id="cb17"><pre class="downlit sourceCode r">
+<code class="sourceCode R"><span><span class="va">mod_thin</span> <span class="op">&lt;-</span> <span class="fu"><a href="../reference/distribution.html">distribution</a></span><span class="op">(</span><span class="va">background</span><span class="op">)</span> <span class="op">|&gt;</span></span>
+<span>      <span class="fu"><a href="../reference/add_predictors.html">add_predictors</a></span><span class="op">(</span>env <span class="op">=</span> <span class="va">predictors</span>, transform <span class="op">=</span> <span class="st">"scale"</span>, derivates <span class="op">=</span> <span class="st">"none"</span><span class="op">)</span> <span class="op">|&gt;</span></span>
+<span>      <span class="fu"><a href="../reference/add_biodiversity_poipo.html">add_biodiversity_poipo</a></span><span class="op">(</span><span class="va">virtual_species</span>, field_occurrence <span class="op">=</span> <span class="st">"Observed"</span><span class="op">)</span> <span class="op">|&gt;</span></span>
+<span>      <span class="fu"><a href="../reference/add_biodiversity_poipa.html">add_biodiversity_poipa</a></span><span class="op">(</span><span class="va">virtual_pseudoabs</span>, field_occurrence <span class="op">=</span> <span class="st">"Observed"</span><span class="op">)</span> <span class="op">|&gt;</span></span>
+<span>    <span class="co"># The human modification index (from above) only enters the presence-only likelihood</span></span>
+<span>      <span class="fu"><a href="../reference/add_control_bias.html">add_control_bias</a></span><span class="op">(</span>layer <span class="op">=</span> <span class="va">bias_layer</span>, method <span class="op">=</span> <span class="st">"thinning"</span><span class="op">)</span> <span class="op">|&gt;</span></span>
+<span>      <span class="fu"><a href="../reference/engine_inlabru.html">engine_inlabru</a></span><span class="op">(</span><span class="op">)</span> <span class="op">|&gt;</span></span>
+<span>  <span class="fu"><a href="../reference/train.html">train</a></span><span class="op">(</span>runname <span class="op">=</span> <span class="st">"Joint prediction with bias thinning"</span>, only_linear <span class="op">=</span> <span class="cn">TRUE</span><span class="op">)</span></span>
+<span></span>
+<span><span class="co"># The bias coefficient is estimated, but not part of the prediction</span></span>
+<span><span class="fu"><a href="../reference/summary.html">summary</a></span><span class="op">(</span><span class="va">mod_thin</span><span class="op">)</span></span>
 <span><span class="co">#&gt; <span style="color: #949494;"># A tibble: 11 × 8</span></span></span>
-<span><span class="co">#&gt;    variable                   mean      sd      q05     q50    q95    mode   kld</span></span>
-<span><span class="co">#&gt;    <span style="color: #949494; font-style: italic;">&lt;chr&gt;</span>                     <span style="color: #949494; font-style: italic;">&lt;dbl&gt;</span>   <span style="color: #949494; font-style: italic;">&lt;dbl&gt;</span>    <span style="color: #949494; font-style: italic;">&lt;dbl&gt;</span>   <span style="color: #949494; font-style: italic;">&lt;dbl&gt;</span>  <span style="color: #949494; font-style: italic;">&lt;dbl&gt;</span>   <span style="color: #949494; font-style: italic;">&lt;dbl&gt;</span> <span style="color: #949494; font-style: italic;">&lt;dbl&gt;</span></span></span>
-<span><span class="co">#&gt; <span style="color: #BCBCBC;"> 1</span> Intercept               -<span style="color: #BB0000;">0.742</span>  25.8    -<span style="color: #BB0000;">4.32</span><span style="color: #949494;">e</span>+1 -<span style="color: #BB0000;">0.742</span>  41.7   -<span style="color: #BB0000;">0.742</span>      0</span></span>
-<span><span class="co">#&gt; <span style="color: #BCBCBC;"> 2</span> Intercept_X19cb50f1_po… -<span style="color: #BB0000;">0.742</span>  25.8    -<span style="color: #BB0000;">4.32</span><span style="color: #949494;">e</span>+1 -<span style="color: #BB0000;">0.742</span>  41.7   -<span style="color: #BB0000;">0.742</span>      0</span></span>
-<span><span class="co">#&gt; <span style="color: #BCBCBC;"> 3</span> Intercept_e3342ab3_poi… -<span style="color: #BB0000;">0.742</span>  25.8    -<span style="color: #BB0000;">4.32</span><span style="color: #949494;">e</span>+1 -<span style="color: #BB0000;">0.742</span>  41.7   -<span style="color: #BB0000;">0.742</span>      0</span></span>
-<span><span class="co">#&gt; <span style="color: #BCBCBC;"> 4</span> bio01_mean_50km         -<span style="color: #BB0000;">0.096</span><span style="color: #BB0000; text-decoration: underline;">4</span>  0.128  -<span style="color: #BB0000;">3.06</span><span style="color: #949494;">e</span><span style="color: #BB0000;">-1</span> -<span style="color: #BB0000;">0.096</span><span style="color: #BB0000; text-decoration: underline;">4</span>  0.114 -<span style="color: #BB0000;">0.096</span><span style="color: #BB0000; text-decoration: underline;">4</span>     0</span></span>
-<span><span class="co">#&gt; <span style="color: #BCBCBC;"> 5</span> bio03_mean_50km         -<span style="color: #BB0000;">0.442</span>   0.115  -<span style="color: #BB0000;">6.31</span><span style="color: #949494;">e</span><span style="color: #BB0000;">-1</span> -<span style="color: #BB0000;">0.442</span>  -<span style="color: #BB0000;">0.252</span> -<span style="color: #BB0000;">0.442</span>      0</span></span>
-<span><span class="co">#&gt; <span style="color: #BCBCBC;"> 6</span> bio19_mean_50km          0.478   0.084<span style="text-decoration: underline;">4</span>  3.39<span style="color: #949494;">e</span><span style="color: #BB0000;">-1</span>  0.478   0.616  0.478      0</span></span>
-<span><span class="co">#&gt; <span style="color: #BCBCBC;"> 7</span> CLC3_112_mean_50km       0.399   0.046<span style="text-decoration: underline;">6</span>  3.22<span style="color: #949494;">e</span><span style="color: #BB0000;">-1</span>  0.399   0.476  0.399      0</span></span>
-<span><span class="co">#&gt; <span style="color: #BCBCBC;"> 8</span> CLC3_132_mean_50km       0.065<span style="text-decoration: underline;">5</span>  0.045<span style="text-decoration: underline;">3</span> -<span style="color: #BB0000;">9.01</span><span style="color: #949494;">e</span><span style="color: #BB0000;">-3</span>  0.065<span style="text-decoration: underline;">5</span>  0.140  0.065<span style="text-decoration: underline;">5</span>     0</span></span>
-<span><span class="co">#&gt; <span style="color: #BCBCBC;"> 9</span> CLC3_211_mean_50km       0.918   0.075<span style="text-decoration: underline;">6</span>  7.94<span style="color: #949494;">e</span><span style="color: #BB0000;">-1</span>  0.918   1.04   0.918      0</span></span>
-<span><span class="co">#&gt; <span style="color: #BCBCBC;">10</span> CLC3_312_mean_50km       1.03    0.063<span style="text-decoration: underline;">7</span>  9.25<span style="color: #949494;">e</span><span style="color: #BB0000;">-1</span>  1.03    1.13   1.03       0</span></span>
-<span><span class="co">#&gt; <span style="color: #BCBCBC;">11</span> elevation_mean_50km      0.016<span style="text-decoration: underline;">2</span>  0.081<span style="text-decoration: underline;">6</span> -<span style="color: #BB0000;">1.18</span><span style="color: #949494;">e</span><span style="color: #BB0000;">-1</span>  0.016<span style="text-decoration: underline;">2</span>  0.150  0.016<span style="text-decoration: underline;">2</span>     0</span></span></code></pre></div>
+<span><span class="co">#&gt;    variable                    mean     sd     q05     q50    q95    mode   kld</span></span>
+<span><span class="co">#&gt;    <span style="color: #949494; font-style: italic;">&lt;chr&gt;</span>                      <span style="color: #949494; font-style: italic;">&lt;dbl&gt;</span>  <span style="color: #949494; font-style: italic;">&lt;dbl&gt;</span>   <span style="color: #949494; font-style: italic;">&lt;dbl&gt;</span>   <span style="color: #949494; font-style: italic;">&lt;dbl&gt;</span>  <span style="color: #949494; font-style: italic;">&lt;dbl&gt;</span>   <span style="color: #949494; font-style: italic;">&lt;dbl&gt;</span> <span style="color: #949494; font-style: italic;">&lt;dbl&gt;</span></span></span>
+<span><span class="co">#&gt; <span style="color: #BCBCBC;"> 1</span> Intercept                -<span style="color: #BB0000;">5.67</span>   0.324  -<span style="color: #BB0000;">6.21</span>   -<span style="color: #BB0000;">5.67</span>   -<span style="color: #BB0000;">5.14</span>  -<span style="color: #BB0000;">5.67</span>       0</span></span>
+<span><span class="co">#&gt; <span style="color: #BCBCBC;"> 2</span> bio01_mean_50km          -<span style="color: #BB0000;">0.481</span>  0.170  -<span style="color: #BB0000;">0.760</span>  -<span style="color: #BB0000;">0.481</span>  -<span style="color: #BB0000;">0.201</span> -<span style="color: #BB0000;">0.481</span>      0</span></span>
+<span><span class="co">#&gt; <span style="color: #BCBCBC;"> 3</span> bio03_mean_50km          -<span style="color: #BB0000;">0.493</span>  0.140  -<span style="color: #BB0000;">0.723</span>  -<span style="color: #BB0000;">0.493</span>  -<span style="color: #BB0000;">0.263</span> -<span style="color: #BB0000;">0.493</span>      0</span></span>
+<span><span class="co">#&gt; <span style="color: #BCBCBC;"> 4</span> bio19_mean_50km           0.483  0.107   0.307   0.483   0.659  0.483      0</span></span>
+<span><span class="co">#&gt; <span style="color: #BCBCBC;"> 5</span> CLC3_112_mean_50km        0.327  0.062<span style="text-decoration: underline;">4</span>  0.224   0.327   0.429  0.327      0</span></span>
+<span><span class="co">#&gt; <span style="color: #BCBCBC;"> 6</span> CLC3_132_mean_50km        0.040<span style="text-decoration: underline;">1</span> 0.058<span style="text-decoration: underline;">4</span> -<span style="color: #BB0000;">0.056</span><span style="color: #BB0000; text-decoration: underline;">0</span>  0.040<span style="text-decoration: underline;">1</span>  0.136  0.040<span style="text-decoration: underline;">1</span>     0</span></span>
+<span><span class="co">#&gt; <span style="color: #BCBCBC;"> 7</span> CLC3_211_mean_50km        0.770  0.096<span style="text-decoration: underline;">7</span>  0.611   0.770   0.929  0.770      0</span></span>
+<span><span class="co">#&gt; <span style="color: #BCBCBC;"> 8</span> CLC3_312_mean_50km        1.20   0.080<span style="text-decoration: underline;">8</span>  1.06    1.20    1.33   1.20       0</span></span>
+<span><span class="co">#&gt; <span style="color: #BCBCBC;"> 9</span> elevation_mean_50km      -<span style="color: #BB0000;">0.054</span><span style="color: #BB0000; text-decoration: underline;">1</span> 0.101  -<span style="color: #BB0000;">0.221</span>  -<span style="color: #BB0000;">0.054</span><span style="color: #BB0000; text-decoration: underline;">1</span>  0.112 -<span style="color: #BB0000;">0.054</span><span style="color: #BB0000; text-decoration: underline;">1</span>     0</span></span>
+<span><span class="co">#&gt; <span style="color: #BCBCBC;">10</span> hmi_mean_50km             3.93   0.670   2.83    3.93    5.04   3.93       0</span></span>
+<span><span class="co">#&gt; <span style="color: #BCBCBC;">11</span> Intercept_f0ba26ed_poipa  4.95   0.342   4.39    4.95    5.52   4.95       0</span></span>
+<span><span class="fu"><a href="../reference/plot.html">plot</a></span><span class="op">(</span><span class="va">mod_thin</span><span class="op">)</span></span></code></pre></div>
+<p><img src="03_integrate_data_files/figure-html/Bias%20thinning-1.png" class="r-plt" alt="" width="700" style="display: block; margin: auto;"></p>
 </div>
 </div>
   </main><aside class="col-md-3"><nav id="toc" aria-label="Table of contents"><h2>On this page</h2>

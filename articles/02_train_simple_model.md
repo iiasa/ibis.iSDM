@@ -378,21 +378,21 @@ gathered data.
 fit$rm_threshold()
 validate(fit, method = "cont")
 #>                                modelid                 name     method
-#> 1 953a17f3-801e-45ef-9738-474019e3184e Virtual test species continuous
-#> 2 953a17f3-801e-45ef-9738-474019e3184e Virtual test species continuous
-#> 3 953a17f3-801e-45ef-9738-474019e3184e Virtual test species continuous
-#> 4 953a17f3-801e-45ef-9738-474019e3184e Virtual test species continuous
-#> 5 953a17f3-801e-45ef-9738-474019e3184e Virtual test species continuous
-#> 6 953a17f3-801e-45ef-9738-474019e3184e Virtual test species continuous
-#> 7 953a17f3-801e-45ef-9738-474019e3184e Virtual test species continuous
-#> 8 953a17f3-801e-45ef-9738-474019e3184e Virtual test species continuous
+#> 1 88e9526c-8f85-45f7-a275-2acb9177bfdd Virtual test species continuous
+#> 2 88e9526c-8f85-45f7-a275-2acb9177bfdd Virtual test species continuous
+#> 3 88e9526c-8f85-45f7-a275-2acb9177bfdd Virtual test species continuous
+#> 4 88e9526c-8f85-45f7-a275-2acb9177bfdd Virtual test species continuous
+#> 5 88e9526c-8f85-45f7-a275-2acb9177bfdd Virtual test species continuous
+#> 6 88e9526c-8f85-45f7-a275-2acb9177bfdd Virtual test species continuous
+#> 7 88e9526c-8f85-45f7-a275-2acb9177bfdd Virtual test species continuous
+#> 8 88e9526c-8f85-45f7-a275-2acb9177bfdd Virtual test species continuous
 #>       metric       value
 #> 1          n 208.0000000
 #> 2         r2        -Inf
-#> 3       rmse   0.8632373
-#> 4        mae   0.8560893
-#> 5       mape   0.8560893
-#> 6    logloss   2.4156042
+#> 3       rmse   0.8635532
+#> 4        mae   0.8565089
+#> 5       mape   0.8565089
+#> 6    logloss   2.4179544
 #> 7   normgini         NaN
 #> 8 cont.boyce          NA
 
@@ -400,19 +400,19 @@ validate(fit, method = "cont")
 fit <- threshold(fit, method = "percentile", value = 0.5, format = "binary")
 validate(fit, method = "disc")
 #>                                 modelid                 name   method
-#> 1  953a17f3-801e-45ef-9738-474019e3184e Virtual test species discrete
-#> 2  953a17f3-801e-45ef-9738-474019e3184e Virtual test species discrete
-#> 3  953a17f3-801e-45ef-9738-474019e3184e Virtual test species discrete
-#> 4  953a17f3-801e-45ef-9738-474019e3184e Virtual test species discrete
-#> 5  953a17f3-801e-45ef-9738-474019e3184e Virtual test species discrete
-#> 6  953a17f3-801e-45ef-9738-474019e3184e Virtual test species discrete
-#> 7  953a17f3-801e-45ef-9738-474019e3184e Virtual test species discrete
-#> 8  953a17f3-801e-45ef-9738-474019e3184e Virtual test species discrete
-#> 9  953a17f3-801e-45ef-9738-474019e3184e Virtual test species discrete
-#> 10 953a17f3-801e-45ef-9738-474019e3184e Virtual test species discrete
-#> 11 953a17f3-801e-45ef-9738-474019e3184e Virtual test species discrete
-#> 12 953a17f3-801e-45ef-9738-474019e3184e Virtual test species discrete
-#> 13 953a17f3-801e-45ef-9738-474019e3184e Virtual test species discrete
+#> 1  88e9526c-8f85-45f7-a275-2acb9177bfdd Virtual test species discrete
+#> 2  88e9526c-8f85-45f7-a275-2acb9177bfdd Virtual test species discrete
+#> 3  88e9526c-8f85-45f7-a275-2acb9177bfdd Virtual test species discrete
+#> 4  88e9526c-8f85-45f7-a275-2acb9177bfdd Virtual test species discrete
+#> 5  88e9526c-8f85-45f7-a275-2acb9177bfdd Virtual test species discrete
+#> 6  88e9526c-8f85-45f7-a275-2acb9177bfdd Virtual test species discrete
+#> 7  88e9526c-8f85-45f7-a275-2acb9177bfdd Virtual test species discrete
+#> 8  88e9526c-8f85-45f7-a275-2acb9177bfdd Virtual test species discrete
+#> 9  88e9526c-8f85-45f7-a275-2acb9177bfdd Virtual test species discrete
+#> 10 88e9526c-8f85-45f7-a275-2acb9177bfdd Virtual test species discrete
+#> 11 88e9526c-8f85-45f7-a275-2acb9177bfdd Virtual test species discrete
+#> 12 88e9526c-8f85-45f7-a275-2acb9177bfdd Virtual test species discrete
+#> 13 88e9526c-8f85-45f7-a275-2acb9177bfdd Virtual test species discrete
 #>                 metric       value
 #> 1                    n 603.0000000
 #> 2                  auc   0.6930380

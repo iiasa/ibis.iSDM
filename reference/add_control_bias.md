@@ -12,6 +12,16 @@ supported methods are:
   Specifically the variable is set to a specified value ("bias_value"),
   which is by default the minimum value observed across the background.
 
+- `"thinning"` - The bias variable is treated as a thinning
+  (observation) process that only affects presence-only data, following
+  Fithian et al. (2015). The variable is estimated as part of the linear
+  predictor of presence-only datasets only, while for all other datasets
+  (e.g. presence-absence) it is excluded. In engines that fit datasets
+  jointly with shared coefficients (`engine_inla`, `engine_inlabru`,
+  `engine_stan`, `engine_scampr`) the bias coefficient is thus informed
+  only by the presence-only data. During projection the variable is set
+  to `bias_value` (Default: `0`, i.e. the bias term is removed).
+
 - `"offset"` - Dummy method that points to the
   [`add_offset_bias()`](https://iiasa.github.io/ibis.iSDM/reference/add_offset_bias.md)
   functionality (see note). Makes use of offsets to factor out a
@@ -71,7 +81,7 @@ add_control_bias(
 
   A [`character`](https://rdrr.io/r/base/character.html) vector
   describing the method used for bias control. Available options are
-  `"partial"` (Default), `"offset"` or `"proximity"`.
+  `"partial"` (Default), `"thinning"`, `"offset"` or `"proximity"`.
 
 - bias_value:
 
@@ -79,7 +89,8 @@ add_control_bias(
   `"layer"`. Specifying a
   [`numeric`](https://rdrr.io/r/base/numeric.html) value here sets
   `layer` to the target value during projection. By default the value is
-  set to the minimum value found in the layer (Default: `NULL`).
+  set to the minimum value found in the layer for method `"partial"` and
+  to `0` for method `"thinning"` (Default: `NULL`).
 
 - maxdist:
 
@@ -124,6 +135,18 @@ d_n)/d_sac)^\alpha\$\$ in which \\N\\ is the total number of points
 closer than the maximum distance (\\d_sac\\) of point \\i\\, and \\d_n\\
 the distance between focal point \\i\\ and point \\n\\.
 
+In the case of `"thinning"` the intensity \\\lambda\\ of presence-only
+records at location \\l\\ is modelled as \$\$\log(\lambda_l) = \alpha +
+\beta X_l + \gamma + \delta Z_l\$\$ where \\Z_l\\ is the bias `"layer"`,
+\\\gamma\\ the (optional) dataset-specific intercept and \\\delta\\ the
+bias coefficient. Presence-absence datasets share the covariate
+coefficients \\\beta\\ but not \\\delta\\. Transformations of the bias
+layer (e.g. \\\log(Z)\\) have to be applied before adding it, and priors
+on \\\delta\\ can be set via
+[`add_priors()`](https://iiasa.github.io/ibis.iSDM/reference/add_priors.md)
+using the name of the layer. If no presence-only dataset is added, the
+bias variable is ignored.
+
 ## Note
 
 **Covariate transformations applied to other predictors need to be
@@ -135,6 +158,11 @@ method. Setting the method to `"offset"` will automatically point to
 this option.
 
 ## References
+
+- Fithian, W., Elith, J., Hastie, T., & Keith, D. A. (2015). Bias
+  correction in species distribution models: pooling survey and
+  collection data for multiple species. Methods in Ecology and
+  Evolution, 6(4), 424-438. https://doi.org/10.1111/2041-210X.12242
 
 - Warton, D.I., Renner, I.W. and Ramp, D., 2013. Model-based control of
   observer bias for the analysis of presence-only data in ecology. PloS

@@ -246,7 +246,7 @@ mod_esm <- distribution(background) |>
       engine_glmnet() |> 
       train(runname = "ESM prediction", only_linear = TRUE)
 #> Training 28 ESM GLMNET-Engine models with 2 predictors each.
-#> [Setup] 2026-12-17 22:10:30.809923 | Replacing currently selected engine.
+#> [Setup] 2026-12-18 20:18:45.713667 | Replacing currently selected engine.
 #> 
 #> ! Overwriting previously defined engine.
 
@@ -329,7 +329,7 @@ p <- INLAPrior(variable = "CLC3_211_mean_50km",
 pp <- priors(p)
 # The variables and values in this object can be queried as well
 pp$varnames()
-#> d0777242-e742-4e8a-a481-08b1150b21e3 
+#> a69ccd80-6c9f-4bcb-b4b0-8b5d0ac9f014 
 #>                 "CLC3_211_mean_50km"
 
 # Priors can then be added via 
@@ -578,20 +578,62 @@ plot(mod1)
 ``` r
 
 
-# Note how an overall intercept as well as separate intercepts for each dataset are added.
+# Note how the intercept of the first dataset ('Intercept') is used as reference,
+# with a separate intercept estimated for the second dataset.
 summary(mod1)
-#> # A tibble: 11 × 8
-#>    variable                   mean      sd      q05     q50    q95    mode   kld
-#>    <chr>                     <dbl>   <dbl>    <dbl>   <dbl>  <dbl>   <dbl> <dbl>
-#>  1 Intercept               -0.742  25.8    -4.32e+1 -0.742  41.7   -0.742      0
-#>  2 Intercept_X19cb50f1_po… -0.742  25.8    -4.32e+1 -0.742  41.7   -0.742      0
-#>  3 Intercept_e3342ab3_poi… -0.742  25.8    -4.32e+1 -0.742  41.7   -0.742      0
-#>  4 bio01_mean_50km         -0.0964  0.128  -3.06e-1 -0.0964  0.114 -0.0964     0
-#>  5 bio03_mean_50km         -0.442   0.115  -6.31e-1 -0.442  -0.252 -0.442      0
-#>  6 bio19_mean_50km          0.478   0.0844  3.39e-1  0.478   0.616  0.478      0
-#>  7 CLC3_112_mean_50km       0.399   0.0466  3.22e-1  0.399   0.476  0.399      0
-#>  8 CLC3_132_mean_50km       0.0655  0.0453 -9.01e-3  0.0655  0.140  0.0655     0
-#>  9 CLC3_211_mean_50km       0.918   0.0756  7.94e-1  0.918   1.04   0.918      0
-#> 10 CLC3_312_mean_50km       1.03    0.0637  9.25e-1  1.03    1.13   1.03       0
-#> 11 elevation_mean_50km      0.0162  0.0816 -1.18e-1  0.0162  0.150  0.0162     0
+#> # A tibble: 10 × 8
+#>    variable                     mean     sd     q05     q50    q95    mode   kld
+#>    <chr>                       <dbl>  <dbl>   <dbl>   <dbl>  <dbl>   <dbl> <dbl>
+#>  1 Intercept                 -4.00   0.123  -4.20   -4.00   -3.80  -4.00       0
+#>  2 bio01_mean_50km           -0.125  0.156  -0.381  -0.125   0.131 -0.125      0
+#>  3 bio03_mean_50km           -0.624  0.140  -0.854  -0.624  -0.395 -0.624      0
+#>  4 bio19_mean_50km            0.514  0.0993  0.350   0.514   0.677  0.514      0
+#>  5 CLC3_112_mean_50km         0.475  0.0577  0.380   0.475   0.570  0.475      0
+#>  6 CLC3_132_mean_50km         0.0460 0.0603 -0.0532  0.0460  0.145  0.0460     0
+#>  7 CLC3_211_mean_50km         0.990  0.0921  0.838   0.990   1.14   0.990      0
+#>  8 CLC3_312_mean_50km         1.09   0.0762  0.964   1.09    1.21   1.09       0
+#>  9 elevation_mean_50km        0.0103 0.0993 -0.153   0.0103  0.174  0.0103     0
+#> 10 Intercept_X370eb7b1_poipa  3.24   0.149   3.00    3.24    3.49   3.24       0
 ```
+
+#### Bias as a thinning process in joint models
+
+Sampling bias usually only affects presence-only data, not standardized
+presence-absence surveys. With `add_control_bias(method = "thinning")`
+the bias covariate enters the presence-only likelihood only ([Fithian et
+al. 2015](https://doi.org/10.1111/2041-210X.12242)), so its coefficient
+is informed by presence-only data alone while the environmental
+coefficients remain shared. The bias term is removed during prediction
+(`bias_value = 0` by default).
+
+``` r
+
+mod_thin <- distribution(background) |>
+      add_predictors(env = predictors, transform = "scale", derivates = "none") |>
+      add_biodiversity_poipo(virtual_species, field_occurrence = "Observed") |>
+      add_biodiversity_poipa(virtual_pseudoabs, field_occurrence = "Observed") |>
+    # The human modification index (from above) only enters the presence-only likelihood
+      add_control_bias(layer = bias_layer, method = "thinning") |>
+      engine_inlabru() |>
+  train(runname = "Joint prediction with bias thinning", only_linear = TRUE)
+
+# The bias coefficient is estimated, but not part of the prediction
+summary(mod_thin)
+#> # A tibble: 11 × 8
+#>    variable                    mean     sd     q05     q50    q95    mode   kld
+#>    <chr>                      <dbl>  <dbl>   <dbl>   <dbl>  <dbl>   <dbl> <dbl>
+#>  1 Intercept                -5.67   0.324  -6.21   -5.67   -5.14  -5.67       0
+#>  2 bio01_mean_50km          -0.481  0.170  -0.760  -0.481  -0.201 -0.481      0
+#>  3 bio03_mean_50km          -0.493  0.140  -0.723  -0.493  -0.263 -0.493      0
+#>  4 bio19_mean_50km           0.483  0.107   0.307   0.483   0.659  0.483      0
+#>  5 CLC3_112_mean_50km        0.327  0.0624  0.224   0.327   0.429  0.327      0
+#>  6 CLC3_132_mean_50km        0.0401 0.0584 -0.0560  0.0401  0.136  0.0401     0
+#>  7 CLC3_211_mean_50km        0.770  0.0967  0.611   0.770   0.929  0.770      0
+#>  8 CLC3_312_mean_50km        1.20   0.0808  1.06    1.20    1.33   1.20       0
+#>  9 elevation_mean_50km      -0.0541 0.101  -0.221  -0.0541  0.112 -0.0541     0
+#> 10 hmi_mean_50km             3.93   0.670   2.83    3.93    5.04   3.93       0
+#> 11 Intercept_f0ba26ed_poipa  4.95   0.342   4.39    4.95    5.52   4.95       0
+plot(mod_thin)
+```
+
+![](03_integrate_data_files/figure-html/Bias%20thinning-1.png)

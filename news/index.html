@@ -48,6 +48,7 @@
 <div class="section level5">
 <h5 id="new-features-0-1-9">New features<a class="anchor" aria-label="anchor" href="#new-features-0-1-9"></a></h5>
 <ul><li>Preparing for CRAN release, including documentation and minor code fixes <a href="https://github.com/iiasa/ibis.iSDM/issues/154" class="external-link">#154</a></li>
+<li>New <code>method = "thinning"</code> in [<code><a href="../reference/add_control_bias.html">add_control_bias()</a></code>] for bias mitigation via spatial thinning of point data.</li>
 </ul></div>
 <div class="section level5">
 <h5 id="minor-improvements-and-bug-fixes-0-1-9">Minor improvements and bug fixes<a class="anchor" aria-label="anchor" href="#minor-improvements-and-bug-fixes-0-1-9"></a></h5>
@@ -56,6 +57,13 @@
 <li>
 <span class="emoji" data-emoji="bug">🐛</span> Fixes to offset calculations</li>
 <li>:enhancement: Improving unit tests speed and coherence</li>
+<li>
+<span class="emoji" data-emoji="bug">🐛</span> [<code><a href="../reference/engine_inlabru.html">engine_inlabru()</a></code>] joint models: dataset-specific intercepts were added to every likelihood together with the global intercept, leaving them unidentifiable. Each dataset now only gets its own intercept, estimated relative to the first (reference) dataset, whose scale is used for prediction.</li>
+<li>
+<span class="emoji" data-emoji="bug">🐛</span> [<code><a href="../reference/engine_inla.html">engine_inla()</a></code>] joint models with linear effects and no priors produced malformed formulas. Dataset intercepts were also missing from the integration and prediction stacks of joint models; predictions now use the first (reference) dataset’s intercept.</li>
+<li>[<code><a href="../reference/engine_inla.html">engine_inla()</a></code>] is deprecated and now warns; use [<code><a href="../reference/engine_inlabru.html">engine_inlabru()</a></code>] instead.</li>
+<li>
+<span class="emoji" data-emoji="bug">🐛</span> [<code><a href="../reference/engine_stan.html">engine_stan()</a></code>] compatibility with cmdstanr &gt;= 1.0.</li>
 </ul></div>
 </div>
     <div class="section level2">

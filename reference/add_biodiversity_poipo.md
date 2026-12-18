@@ -98,7 +98,11 @@ add_biodiversity_poipo(
   [engine_inlabru](https://iiasa.github.io/ibis.iSDM/reference/engine_inlabru.md)
   and
   [engine_stan](https://iiasa.github.io/ibis.iSDM/reference/engine_stan.md).
-  Otherwise ignored.
+  Otherwise ignored. In
+  [engine_inlabru](https://iiasa.github.io/ibis.iSDM/reference/engine_inlabru.md)
+  the first added dataset is the reference: its intercept is the shared
+  `Intercept` used for prediction, while the others are estimated as
+  contrasts to it.
 
 - docheck:
 
@@ -163,6 +167,6 @@ package='ibis.iSDM',mustWork = TRUE),'points',quiet = TRUE)
 # Define model
 x <- distribution(background) |>
 add_biodiversity_poipo(virtual_points, field_occurrence = "Observed")
-#> [Setup] 2026-12-17 22:09:14.750618 | Creating distribution object...
-#> [Setup] 2026-12-17 22:09:14.751549 | Adding poipo dataset...
+#> [Setup] 2026-12-18 20:17:15.610767 | Creating distribution object...
+#> [Setup] 2026-12-18 20:17:15.611886 | Adding poipo dataset...
 ```

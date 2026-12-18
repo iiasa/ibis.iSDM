@@ -6,6 +6,9 @@
 
 - Preparing for CRAN release, including documentation and minor code
   fixes [\#154](https://github.com/iiasa/ibis.iSDM/issues/154)
+- New `method = "thinning"` in
+  \[[`add_control_bias()`](https://iiasa.github.io/ibis.iSDM/reference/add_control_bias.md)\]
+  for bias mitigation via spatial thinning of point data.
 
 ##### Minor improvements and bug fixes
 
@@ -13,6 +16,26 @@
   [\#122](https://github.com/iiasa/ibis.iSDM/issues/122)
 - 🐛 Fixes to offset calculations
 - :enhancement: Improving unit tests speed and coherence
+- 🐛
+  \[[`engine_inlabru()`](https://iiasa.github.io/ibis.iSDM/reference/engine_inlabru.md)\]
+  joint models: dataset-specific intercepts were added to every
+  likelihood together with the global intercept, leaving them
+  unidentifiable. Each dataset now only gets its own intercept,
+  estimated relative to the first (reference) dataset, whose scale is
+  used for prediction.
+- 🐛
+  \[[`engine_inla()`](https://iiasa.github.io/ibis.iSDM/reference/engine_inla.md)\]
+  joint models with linear effects and no priors produced malformed
+  formulas. Dataset intercepts were also missing from the integration
+  and prediction stacks of joint models; predictions now use the first
+  (reference) dataset’s intercept.
+- \[[`engine_inla()`](https://iiasa.github.io/ibis.iSDM/reference/engine_inla.md)\]
+  is deprecated and now warns; use
+  \[[`engine_inlabru()`](https://iiasa.github.io/ibis.iSDM/reference/engine_inlabru.md)\]
+  instead.
+- 🐛
+  \[[`engine_stan()`](https://iiasa.github.io/ibis.iSDM/reference/engine_stan.md)\]
+  compatibility with cmdstanr \>= 1.0.
 
 ## ibis.iSDM 0.1.8
 

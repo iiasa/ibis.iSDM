@@ -73,7 +73,7 @@ ibis_options()
 #> [1] FALSE
 #> 
 #> $ibis.seed
-#> [1] 10228
+#> [1] 9069
 #> 
 #> $ibis.setupmessages
 #> [1] TRUE

@@ -1,11 +1,10 @@
 # Use INLA as engine
 
 Allows a full Bayesian analysis of linear and additive models using
-Integrated Nested Laplace Approximation (INLA). This engine has been
-largely superseded by the
+Integrated Nested Laplace Approximation (INLA). This engine is
+deprecated and superseded by the
 [`engine_inlabru`](https://iiasa.github.io/ibis.iSDM/reference/engine_inlabru.md)
-engine and users are advised to use that one instead, unless specific
-options are required.
+engine, which users are advised to use instead.
 
 ## Usage
 

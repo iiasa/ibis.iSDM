@@ -93,7 +93,7 @@ package='ibis.iSDM',mustWork = TRUE))
 
 # Add GLM as an engine
 x <- distribution(background) |> engine_glm()
-#> [Setup] 2026-12-17 22:09:20.370515 | Creating distribution object...
+#> [Setup] 2026-12-18 20:17:22.345607 | Creating distribution object...
 print(x)
 #> <Biodiversity distribution model>
 #> Background extent: 
